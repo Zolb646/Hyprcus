@@ -1,12 +1,35 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+cd "$root"
 bin=${PREFIX:-"$HOME/.local"}/bin
-mkdir -p "$bin"
+apps=${XDG_DATA_HOME:-"$HOME/.local/share"}/applications
+entry="$apps/io.github.Zolb646.Hyprcus.desktop"
+mkdir -p "$bin" "$apps"
 if [ -e "$bin/hytheme" ] || [ -L "$bin/hytheme" ]; then
-    if [ "$(readlink -f "$bin/hytheme")" = "$root/hytheme" ]; then exit 0; fi
-    echo "Refusing to replace $bin/hytheme" >&2
-    exit 1
+    [ "$(readlink -f "$bin/hytheme")" = "$(readlink -f "$root/hytheme")" ] || { echo "Refusing to replace $bin/hytheme" >&2; exit 1; }
 fi
-ln -sT "$root/hytheme" "$bin/hytheme"
-printf 'Installed %s/hytheme\n' "$bin"
+cargo build --locked --release
+if [ ! -L "$bin/hytheme" ]; then ln -sT "$root/hytheme" "$bin/hytheme"; fi
+tmp=$(mktemp "$apps/.hyprcus.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+cat >"$tmp" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Hyprcus
+GenericName=Hyprland Theme Manager
+Comment=Browse, customize and apply desktop themes
+Exec="$root/target/release/hytheme" gallery
+Icon=$root/assets/hyprcus.svg
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=Hyprland;Appearance;Theme;Wallpaper;
+Actions=Sandbox;
+
+[Desktop Action Sandbox]
+Name=Preview in a separate session
+Exec="$root/target/release/hytheme" sandbox
+DESKTOP
+chmod 644 "$tmp"
+if ! cmp -s "$tmp" "$entry"; then ln -T "$tmp" "$entry"; fi
+printf 'Installed %s and %s\n' "$bin/hytheme" "$entry"

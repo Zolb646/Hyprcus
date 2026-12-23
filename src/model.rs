@@ -1,0 +1,287 @@
+use super::*;
+use std::sync::LazyLock;
+static SPEC: LazyLock<V> =
+    LazyLock::new(|| serde_json::from_str(include_str!("schema.json")).unwrap());
+pub fn id(k: &str) -> Result<()> {
+    ensure!(
+        (1..=48).contains(&k.len())
+            && k.as_bytes()[0].is_ascii_lowercase()
+            && k.bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'),
+        "Invalid preset ID: {k}"
+    );
+    Ok(())
+}
+pub fn list() -> Result<Vec<String>> {
+    let mut keys = vec![];
+    for root in [root().join("themes"), data().join("themes")] {
+        if !root.exists() {
+            continue;
+        }
+        for f in fs::read_dir(root)? {
+            let f = f?;
+            let k = f.file_name().to_string_lossy().into_owned();
+            if id(&k).is_ok() && f.path().join("theme.json").is_file() {
+                keys.push(k)
+            }
+        }
+    }
+    keys.sort();
+    keys.dedup();
+    Ok(keys)
+}
+fn palette(v: &V) -> bool {
+    v.as_array().is_some_and(|a| {
+        a.len() == 5
+            && a.iter().all(|x| {
+                x.as_str().is_some_and(|s| {
+                    s.len() == 7
+                        && s.starts_with('#')
+                        && s[1..].bytes().all(|c| c.is_ascii_hexdigit())
+                })
+            })
+    })
+}
+pub fn validate(t: &V) -> Result<()> {
+    let obj = t.as_object().context("Expected theme object")?;
+    let base = SPEC["default"].as_object().unwrap();
+    ensure!(
+        base.len() == obj.len() && base.keys().all(|k| obj.contains_key(k)) && t["version"] == 1,
+        "Unexpected schema"
+    );
+    for (k, choices) in SPEC["choices"].as_object().unwrap() {
+        ensure!(choices.as_array().unwrap().contains(&t[k]), "Invalid {k}")
+    }
+    for (k, b) in SPEC["ranges"].as_object().unwrap() {
+        let n = t[k].as_f64().with_context(|| k.clone())?;
+        ensure!(
+            n >= b[0].as_f64().unwrap()
+                && n <= b[1].as_f64().unwrap()
+                && (t[k].is_u64()
+                    || matches!(k.as_str(), "alpha" | "active" | "inactive" | "speed")),
+            "Invalid {k}"
+        )
+    }
+    for k in ["name", "author", "description", "font", "icons", "cursor"] {
+        let s = t[k].as_str().context("Expected text")?;
+        ensure!(
+            s.len() <= 200 && !s.chars().any(char::is_control),
+            "Invalid {k}"
+        );
+        if matches!(k, "font" | "icons" | "cursor") {
+            ensure!(
+                !s.is_empty()
+                    && s.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b" ._-".contains(&b)),
+                "Invalid {k}"
+            )
+        }
+    }
+    ensure!(
+        palette(&t["palette"]) && matches!(t["workspace_count"].as_u64(), Some(1..=10)),
+        "Invalid palette or workspace count"
+    );
+    let curve = t["curve"].as_array().context("curve")?;
+    ensure!(
+        curve.len() == 4
+            && curve
+                .iter()
+                .enumerate()
+                .all(|(i, v)| v.as_f64().is_some_and(|x| if i % 2 == 0 {
+                    (0.0..=1.0).contains(&x)
+                } else {
+                    x.abs() <= 2.0
+                })),
+        "Invalid curve"
+    );
+    for k in ["modules", "quick", "pins"] {
+        let a = t[k].as_array().context("Invalid group")?;
+        let mut seen = vec![];
+        let groups = if k == "modules" {
+            ensure!(a.len() == 3, "Expected three groups");
+            a.as_slice()
+        } else {
+            std::slice::from_ref(&t[k])
+        };
+        let allowed = if k == "modules" {
+            &SPEC[k]
+        } else {
+            &SPEC["parts"][k]
+        };
+        for g in groups {
+            for item in g.as_array().context("Invalid group")? {
+                ensure!(
+                    allowed.as_array().unwrap().contains(item) && !seen.contains(&item),
+                    "Invalid {k}"
+                );
+                seen.push(item)
+            }
+        }
+        ensure!(!seen.is_empty(), "Empty {k}")
+    }
+    for (k, v) in t["components"].as_object().context("components")? {
+        ensure!(
+            SPEC["apps"].as_array().unwrap().contains(&json!(k)),
+            "Unknown adapter"
+        );
+        for (field, x) in v.as_object().context("adapter")? {
+            ensure!(
+                (field == "enabled" && x.is_boolean()) || (field == "palette" && palette(x)),
+                "Invalid adapter"
+            )
+        }
+    }
+    for k in ["wallpaper", "screenshot"] {
+        let s = t[k].as_str().context("Invalid image")?;
+        if !s.is_empty() {
+            let p = Path::new(s);
+            ensure!(
+                p.is_absolute()
+                    && p.is_file()
+                    && !p.is_symlink()
+                    && p.metadata()?.len() <= 24 * 1024 * 1024,
+                "Invalid image"
+            );
+            let (w, h) = image::image_dimensions(p)?;
+            ensure!(u64::from(w) * u64::from(h) <= 32_000_000, "Image too large")
+        }
+    }
+    Ok(())
+}
+pub fn load(k: &str) -> Result<V> {
+    id(k)?;
+    let p = root().join("themes").join(k);
+    read_theme(
+        if p.exists() {
+            p
+        } else {
+            data().join("themes").join(k)
+        },
+        0,
+    )
+}
+pub fn read_theme(dir: PathBuf, depth: u8) -> Result<V> {
+    let path = dir.join("theme.json");
+    ensure!(
+        depth < 12 && !path.is_symlink() && path.metadata()?.len() < 131072,
+        "Invalid package or inheritance cycle"
+    );
+    let mut obj: serde_json::Map<String, V> = serde_json::from_slice(&fs::read(path)?)?;
+    let mut t = if let Some(parent) = obj.remove("extends") {
+        let key = parent.as_str().context("extends")?;
+        id(key)?;
+        let p = root().join("themes").join(key);
+        read_theme(
+            if p.exists() {
+                p
+            } else {
+                data().join("themes").join(key)
+            },
+            depth + 1,
+        )?
+    } else {
+        SPEC["default"].clone()
+    };
+    for k in ["wallpaper", "screenshot"] {
+        if let Some(s) = obj.get(k).and_then(V::as_str).filter(|s| !s.is_empty()) {
+            ensure!(
+                Path::new(s).file_name() == Some(s.as_ref()),
+                "Invalid image path"
+            );
+            obj.insert(k.into(), json!(dir.join(s)));
+        }
+    }
+    t.as_object_mut().unwrap().extend(obj);
+    validate(&t)?;
+    Ok(t)
+}
+pub fn save(mut t: V, out: &Path) -> Result<()> {
+    validate(&t)?;
+    let parent = out.parent().context("Invalid destination")?;
+    fs::create_dir_all(parent)?;
+    let tmp = tempfile::tempdir_in(parent)?;
+    for k in ["wallpaper", "screenshot"] {
+        let s = t[k].as_str().unwrap();
+        if !s.is_empty() {
+            let name = format!(
+                "{k}.{}",
+                Path::new(s)
+                    .extension()
+                    .context("Image extension")?
+                    .to_string_lossy()
+            );
+            fs::copy(s, tmp.path().join(&name))?;
+            t[k] = json!(name)
+        }
+    }
+    fs::write(
+        tmp.path().join("theme.json"),
+        serde_json::to_vec_pretty(&t)?,
+    )?;
+    ensure!(!out.try_exists()?, "Destination exists");
+    fs::rename(tmp.path(), out)?;
+    Ok(())
+}
+pub fn wall(t: &V) -> PathBuf {
+    let s = t["wallpaper"].as_str().unwrap();
+    if s.is_empty() {
+        root()
+            .join("assets")
+            .join(format!("{}.png", t["pattern"].as_str().unwrap()))
+    } else {
+        s.into()
+    }
+}
+pub fn fragment(t: &V) -> Result<String> {
+    validate(t)?;
+    let c = |i: usize| &t["palette"][i].as_str().unwrap()[1..];
+    let mut lines = String::new();
+    for (k, field) in [
+        ("general:border_size", "border"),
+        ("general:gaps_in", "gap"),
+        ("general:gaps_out", "outer"),
+        ("decoration:rounding", "rounding"),
+        ("decoration:active_opacity", "active"),
+        ("decoration:inactive_opacity", "inactive"),
+    ] {
+        lines += &format!("{k} = {}\n", t[field])
+    }
+    lines += &format!(
+        "general:layout = {}\ngeneral:col.active_border = rgb({}) rgb({}) {}deg\ngeneral:col.inactive_border = rgb({})\n",
+        t["layout"].as_str().unwrap(),
+        c(3),
+        c(4),
+        t["angle"],
+        c(1)
+    );
+    for (k, field) in [("blur", "size"), ("shadow", "range")] {
+        let n = t[k].as_u64().unwrap();
+        lines += &format!(
+            "decoration:{k}:enabled = {}\ndecoration:{k}:{field} = {}\n",
+            n > 0,
+            n.max(1)
+        )
+    }
+    let speed = t["speed"].as_f64().unwrap();
+    lines += &format!("animations:enabled = {}\n", speed > 0.);
+    if speed > 0. {
+        lines += &format!(
+            "bezier = hytheme,{}\n",
+            t["curve"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(V::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        for (name, style) in [
+            ("windowsIn", "popin 88%"),
+            ("windowsOut", "popin 94%"),
+            ("workspaces", t["motion"].as_str().unwrap()),
+        ] {
+            lines += &format!("animation = {name},1,{speed},hytheme,{style}\n")
+        }
+    }
+    Ok(lines)
+}

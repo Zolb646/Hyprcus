@@ -1,22 +1,16 @@
-# Verification
+# Native verification
 
-Run from the repository root:
+Run from a persistent checkout with Rust, Quickshell and compatible Hyprland installed.
 
 ```sh
-/usr/bin/python3 -m unittest -v
-ruff check engine tests hytheme
-ruff format --check engine tests hytheme
+./install
+cargo fmt --check
+cargo clippy --release --all-targets -- -D warnings
+cargo test --release
 ./hytheme doctor
+./hytheme sandbox
 ```
 
-For live testing create a disposable nested Hyprland 0.53.x session with an independent D-Bus session, XDG_RUNTIME_DIR under /tmp, XDG_CONFIG_HOME, XDG_CACHE_HOME and HYTHEME_HOME directly inside that runtime directory. Use an empty config with one output and a harmless test keybinding. Run from a terminal inside it:
+The offline integration tests check package round trips, malformed documents and schedule creation. For live testing use a disposable nested 0.53.x compositor with its own XDG_RUNTIME_DIR under /tmp, independent XDG_CONFIG_HOME, Wayland socket, HYPRLAND_INSTANCE_SIGNATURE and HYTHEME_HOME set to $XDG_RUNTIME_DIR/data. Run `HYTHEME_TEST=isolated bash tests/native-live.sh` only inside that session. It resets themes, applies all eight, checks bindings and rounding, exercises timed preview, deliberately fails shell startup and verifies recovery. An expected Quickshell failure is printed.
 
-```sh
-HYTHEME_TEST=isolated /usr/bin/python3 -m tests.live
-```
-
-Never point the test at a normal session. It resets the selected theme, applies all discovered themes, queries actual rounding and keybindings, simulates a failed shell startup, checks the old layer, tests custom rounding and stale preview protection, then resets. For visual checks launch the gallery, inspect the preview and try live changes. Verify shell.log and hyprctl configerrors. Keep captures free of private titles, notifications, images and track names.
-
-## Tested scope
-
-Ubuntu host, Hyprland 0.53.3, nested Wayland and headless output. All eight built-ins were applied and captured. Tested configuration verification, generation failure recovery, timed CLI preview, rollback, reset and gallery mapping. Foot config check, Ghostty validation and Fastfetch launch were exercised. Other adapter tests cover generation only. No authentication, lock, hardware control, long-running battery, multi-monitor, cross-distribution or Lua backend certification.
+For a manual GUI check, launch the desktop entry, press Ctrl+Enter, close the gallery and confirm the bar and dock remain. Run hytheme reset to return to baseline. Test notifications, media, hardware keys and authentication only on appropriate hardware. No multi-monitor, non-Ubuntu or Lua backend certification.

@@ -1,0 +1,348 @@
+mod adapters;
+mod schedule;
+use anyhow::{Context, Result, bail, ensure};
+use clap::{Args, Parser, Subcommand};
+use serde_json::{Value as V, json};
+use std::{
+    env, fs,
+    os::unix::process::CommandExt,
+    path::{Path, PathBuf},
+    process::Command,
+};
+mod model;
+mod session;
+fn home() -> PathBuf {
+    env::var_os("HOME").unwrap().into()
+}
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+fn data() -> PathBuf {
+    env::var_os("HYTHEME_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join(".local/share/hytheme"))
+}
+fn qs(path: &Path) -> Result<Command> {
+    let local = home().join(".local/bin/qs");
+    let mut cmd = Command::new(if local.is_file() { local } else { "qs".into() });
+    cmd.arg("-p")
+        .arg(path)
+        .env("HC_BIN", env::current_exe()?)
+        .env("HC_ROOT", root());
+    Ok(cmd)
+}
+#[derive(Parser)]
+#[command(version)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Option<Action>,
+}
+#[derive(Subcommand)]
+enum Action {
+    Watch,
+    Schedule {
+        #[arg(long)]
+        day: String,
+        #[arg(long)]
+        night: String,
+        #[arg(long)]
+        workspace: Vec<String>,
+    },
+    Launch {
+        app: String,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    Gallery,
+    List,
+    Catalog,
+    Palette(Options),
+    Current,
+    Doctor,
+    Validate {
+        theme: String,
+    },
+    Apply(Options),
+    Edit(Options),
+    Preview(Options),
+    Next,
+    Random,
+    Reset,
+    Resume,
+    Rollback,
+    Sandbox,
+    Export {
+        theme: String,
+        out: Option<PathBuf>,
+    },
+    Import {
+        path: PathBuf,
+    },
+    Discover {
+        path: PathBuf,
+    },
+    Duplicate {
+        theme: String,
+        new: String,
+    },
+}
+#[derive(Args)]
+struct Options {
+    theme: String,
+    #[arg(long)]
+    set: Vec<String>,
+    #[arg(long)]
+    eco: bool,
+    #[arg(long)]
+    wallpaper: Option<PathBuf>,
+    #[arg(long)]
+    auto: bool,
+    #[arg(long)]
+    save_as: Option<String>,
+    #[arg(long)]
+    live: Option<u64>,
+    #[arg(long)]
+    out: Option<PathBuf>,
+}
+fn save_as(k: &str, mut t: V) -> Result<()> {
+    model::id(k)?;
+    ensure!(
+        !model::list()?.iter().any(|x| x == k),
+        "Theme already exists"
+    );
+    t["name"] = json!(k);
+    t["screenshot"] = json!("");
+    model::save(t, &data().join("themes").join(k))
+}
+fn gallery(key: &str, t: V) -> Result<()> {
+    Err(qs(&root().join("qml/Gallery.qml"))?
+        .env("HC_KEY", key)
+        .env("HC_EDIT", t.to_string())
+        .exec()
+        .into())
+}
+fn active() -> Result<String> {
+    Ok(match session::current()? {
+        Some(p) => fs::read_to_string(p.join("id"))?,
+        None => "default".into(),
+    })
+}
+fn sandbox() -> Result<()> {
+    let tmp = tempfile::Builder::new().prefix("hyprcus-").tempdir()?;
+    let p = tmp.path();
+    let config = p.join("hyprland.conf");
+    fs::write(
+        &config,
+        "monitor = ,preferred,auto,1\nxwayland:enabled = false\nmisc:disable_hyprland_logo = true\nexec-once = \"$HC_BIN\" gallery\nbind = SUPER, U, exec, \"$HC_BIN\" gallery\nbind = SUPER SHIFT, Escape, exit,\n",
+    )?;
+    let result = Command::new("dbus-run-session")
+        .args(["--", "Hyprland", "-c"])
+        .arg(config)
+        .env(
+            "WAYLAND_DISPLAY",
+            PathBuf::from(env::var("XDG_RUNTIME_DIR")?).join(env::var("WAYLAND_DISPLAY")?),
+        )
+        .env("HC_BIN", env::current_exe()?)
+        .env("XDG_RUNTIME_DIR", p)
+        .env("HYTHEME_HOME", p.join("data"))
+        .env("XDG_CONFIG_HOME", p.join("config"))
+        .env("XDG_CACHE_HOME", p.join("cache"))
+        .env("HYPRLAND_NO_SD_VARS", "1")
+        .env("HYPRLAND_NO_SD_NOTIFY", "1")
+        .env_remove("DISPLAY")
+        .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .status()?;
+    ensure!(result.success(), "Sandbox exited with {result}");
+    Ok(())
+}
+fn main() -> Result<()> {
+    use Action::*;
+    let cmd = Cli::parse().cmd.unwrap_or(Gallery);
+    match &cmd {
+        Watch => return schedule::watch(),
+        Schedule {
+            day,
+            night,
+            workspace,
+        } => return schedule::save(day, night, workspace),
+        Launch { app, args } => return adapters::launch(app, args),
+        Gallery => return gallery(&active()?, V::Null),
+        Sandbox => return sandbox(),
+        Current => println!("{}", active()?),
+        List | Catalog => {
+            let mut rows = vec![];
+            for k in model::list()? {
+                let t = model::load(&k)?;
+                if matches!(cmd, List) {
+                    println!("{k} {}", t["name"])
+                } else {
+                    let sample = root().join("previews").join(format!("{k}.png"));
+                    let img = if t["screenshot"] != "" {
+                        PathBuf::from(t["screenshot"].as_str().unwrap())
+                    } else if sample.is_file() {
+                        sample
+                    } else {
+                        model::wall(&t)
+                    };
+                    rows.push(json!({"key":k,"theme":t,"image":img}))
+                }
+            }
+            if matches!(cmd, Catalog) {
+                println!("{}", json!(rows))
+            }
+        }
+        Doctor | Validate { .. } => {
+            let keys = if let Validate { theme } = &cmd {
+                vec![theme.clone()]
+            } else {
+                session::check()?;
+                ensure!(
+                    Command::new("qs").arg("--version").status()?.success(),
+                    "Missing Quickshell"
+                );
+                model::list()?
+            };
+            let temp = tempfile::tempdir()?;
+            for k in keys {
+                let t = model::load(&k)?;
+                let file = temp.path().join("hypr.conf");
+                fs::write(&file, model::fragment(&t)?)?;
+                session::verify(&file)?;
+                println!("{k} OK")
+            }
+        }
+        Duplicate { theme, new } => save_as(new, model::load(theme)?)?,
+        Export { theme, out } => model::save(
+            model::load(theme)?,
+            &env::current_dir()?.join(out.clone().unwrap_or_else(|| theme.into())),
+        )?,
+        Import { path } => {
+            let k = path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .context("Missing name")?;
+            model::id(k)?;
+            ensure!(!model::list()?.iter().any(|x| x == k), "Existing theme");
+            model::save(
+                model::read_theme(path.canonicalize()?, 0)?,
+                &data().join("themes").join(k),
+            )?
+        }
+        Discover { path } => {
+            for f in fs::read_dir(path)? {
+                let p = f?.path();
+                if p.join("theme.json").is_file() {
+                    println!(
+                        "{} {}",
+                        p.display(),
+                        model::read_theme(p.canonicalize()?, 0)?["name"]
+                    )
+                }
+            }
+        }
+        Reset | Rollback | Resume => {
+            session::switch(
+                match cmd {
+                    Reset => "reset",
+                    Rollback => "rollback",
+                    _ => "resume",
+                },
+                None,
+                None,
+            )?;
+        }
+        Next | Random => {
+            let mut keys = model::list()?;
+            let now = active()?;
+            let i = if matches!(cmd, Next) {
+                keys.iter()
+                    .position(|k| k == &now)
+                    .map(|i| (i + 1) % keys.len())
+                    .unwrap_or(0)
+            } else {
+                keys.retain(|k| k != &now);
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)?
+                    .subsec_nanos() as usize
+                    % keys.len()
+            };
+            let k = &keys[i];
+            session::switch("", Some((k, model::load(k)?)), None)?;
+            println!("{k}")
+        }
+        Apply(o) | Preview(o) | Edit(o) | Palette(o) => {
+            let mut t = model::load(&o.theme)?;
+            for pair in &o.set {
+                let (k, v) = pair.split_once('=').context("Use KEY=JSON")?;
+                ensure!(t.get(k).is_some(), "Unknown field");
+                t[k] = serde_json::from_str(v).unwrap_or(json!(v))
+            }
+            if let Some(w) = &o.wallpaper {
+                t["wallpaper"] = json!(w.canonicalize()?)
+            }
+            if o.eco {
+                for k in ["blur", "shadow", "speed"] {
+                    t[k] = json!(0)
+                }
+                t["desktop"] = json!("none");
+                t["alpha"] = json!(1)
+            }
+            model::validate(&t)?;
+            if o.auto || matches!(cmd, Palette(_)) {
+                let rgb = image::open(model::wall(&t))?
+                    .resize_exact(1, 1, image::imageops::FilterType::Triangle)
+                    .to_rgb8();
+                let [r, g, b] = rgb.get_pixel(0, 0).0;
+                let shade =
+                    |n: u8, m: u8| format!("#{:02x}{:02x}{:02x}", r / n + m, g / n + m, b / n + m);
+                t["palette"] = json!([
+                    shade(6, 4),
+                    shade(4, 10),
+                    "#fafaff",
+                    shade(2, 125),
+                    format!("#{:02x}{:02x}{:02x}", b / 2 + 100, r / 2 + 100, g / 2 + 100)
+                ])
+            }
+            if matches!(cmd, Palette(_)) {
+                println!("{}", t["palette"]);
+                return Ok(());
+            }
+            let k = o.save_as.as_ref().unwrap_or(&o.theme);
+            if o.save_as.is_some() {
+                save_as(k, t.clone())?
+            }
+            if matches!(cmd, Edit(_)) {
+                if o.save_as.is_none() {
+                    return gallery(k, t);
+                }
+                return Ok(());
+            }
+            if matches!(cmd, Preview(_)) && o.live.is_none() {
+                let mut file = tempfile::Builder::new().suffix(".png").tempfile()?;
+                image::open(model::wall(&t))?.write_to(&mut file, image::ImageFormat::Png)?;
+                let p = if let Some(out) = &o.out {
+                    file.persist_noclobber(out)?;
+                    out.clone()
+                } else {
+                    file.keep()?.1
+                };
+                println!("{}", p.display());
+                return Ok(());
+            }
+            if let Some(n) = o.live {
+                ensure!(
+                    (1..=300).contains(&n) && matches!(cmd, Preview(_)),
+                    "Use preview --live 1..300"
+                )
+            }
+            let path = session::switch("", Some((k, t)), None)?;
+            if let Some(n) = o.live {
+                std::thread::sleep(std::time::Duration::from_secs(n));
+                session::switch("rollback", None, path.as_ref())?;
+            }
+            println!("{k}")
+        }
+    }
+    Ok(())
+}

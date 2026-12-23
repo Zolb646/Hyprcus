@@ -1,0 +1,262 @@
+{
+  "default": {
+    "quick": [
+      "volume",
+      "brightness",
+      "media",
+      "appearance"
+    ],
+    "pins": [
+      "apps",
+      "terminal",
+      "files",
+      "media",
+      "settings"
+    ],
+    "workspace_count": 5,
+    "name": "Untitled",
+    "author": "Hyprcus",
+    "description": "",
+    "version": 1,
+    "wallpaper": "",
+    "screenshot": "",
+    "active": 1.0,
+    "inactive": 0.96,
+    "rounding": 12,
+    "border": 2,
+    "gap": 5,
+    "outer": 10,
+    "blur": 4,
+    "shadow": 14,
+    "speed": 3,
+    "alpha": 0.96,
+    "angle": 45,
+    "height": 38,
+    "radius": 12,
+    "margin": 6,
+    "curve": [
+      0.22,
+      1,
+      0.34,
+      1
+    ],
+    "palette": [
+      "#141416",
+      "#28282a",
+      "#efefef",
+      "#ddccbb",
+      "#aaaaee"
+    ],
+    "font": "Sans",
+    "icons": "Adwaita",
+    "cursor": "Adwaita",
+    "modules": [
+      [
+        "apps",
+        "workspaces"
+      ],
+      [
+        "island"
+      ],
+      [
+        "clock",
+        "settings"
+      ]
+    ],
+    "components": {},
+    "edge": "top",
+    "layout": "dwindle",
+    "motion": "slide",
+    "dock": "off",
+    "desktop": "clock",
+    "indicator": "dots",
+    "panel": "left",
+    "launcher": "grid",
+    "lock": "left",
+    "hover": "fill",
+    "transition": "slide",
+    "osd": "top",
+    "notification": "top-right",
+    "pattern": "void"
+  },
+  "choices": {
+    "edge": [
+      "top",
+      "bottom",
+      "left",
+      "right"
+    ],
+    "layout": [
+      "dwindle",
+      "master"
+    ],
+    "motion": [
+      "slide",
+      "slidevert",
+      "fade",
+      "slidefade"
+    ],
+    "dock": [
+      "off",
+      "bottom",
+      "left",
+      "right"
+    ],
+    "desktop": [
+      "clock",
+      "stats",
+      "media",
+      "none"
+    ],
+    "indicator": [
+      "dots",
+      "numbers",
+      "lines"
+    ],
+    "panel": [
+      "left",
+      "center",
+      "right"
+    ],
+    "launcher": [
+      "grid",
+      "list"
+    ],
+    "lock": [
+      "left",
+      "center",
+      "right"
+    ],
+    "hover": [
+      "fill",
+      "outline"
+    ],
+    "transition": [
+      "slide",
+      "fade"
+    ],
+    "osd": [
+      "top",
+      "bottom"
+    ],
+    "notification": [
+      "top-right",
+      "top-left",
+      "bottom-right",
+      "bottom-left"
+    ],
+    "pattern": [
+      "void",
+      "glass",
+      "nordic",
+      "cyberpunk",
+      "zen",
+      "retro",
+      "monochrome",
+      "productivity"
+    ]
+  },
+  "ranges": {
+    "active": [
+      0.5,
+      1
+    ],
+    "inactive": [
+      0.4,
+      1
+    ],
+    "rounding": [
+      0,
+      44
+    ],
+    "border": [
+      0,
+      10
+    ],
+    "gap": [
+      0,
+      32
+    ],
+    "outer": [
+      0,
+      60
+    ],
+    "blur": [
+      0,
+      16
+    ],
+    "shadow": [
+      0,
+      48
+    ],
+    "speed": [
+      0,
+      12
+    ],
+    "alpha": [
+      0.35,
+      1
+    ],
+    "angle": [
+      0,
+      360
+    ],
+    "height": [
+      26,
+      68
+    ],
+    "radius": [
+      0,
+      36
+    ],
+    "margin": [
+      0,
+      35
+    ]
+  },
+  "parts": {
+    "quick": [
+      "volume",
+      "brightness",
+      "media",
+      "appearance",
+      "next",
+      "apps"
+    ],
+    "pins": [
+      "apps",
+      "terminal",
+      "files",
+      "media",
+      "settings",
+      "appearance"
+    ]
+  },
+  "modules": [
+    "apps",
+    "workspaces",
+    "title",
+    "clock",
+    "island",
+    "sound",
+    "light",
+    "battery",
+    "settings",
+    "monitor",
+    "media",
+    "alerts"
+  ],
+  "apps": [
+    "waybar",
+    "wofi",
+    "rofi",
+    "kitty",
+    "ghostty",
+    "swaync",
+    "hyprlock",
+    "fastfetch",
+    "gtk",
+    "qt",
+    "foot"
+  ]
+}

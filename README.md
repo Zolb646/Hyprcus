@@ -1,8 +1,8 @@
 # Hyprcus • Hytheme
 
-A GTK 3 appearance editor, layer shell and independent CLI for Hyprland 0.53.x. Experimental. Switch layouts, controls, animations, palettes and wallpapers in one local transaction.
+A Rust CLI and desktop appearance editor built with Quickshell and Qt 6 for Hyprland 0.53.x. Experimental. Switch layouts, controls, animations, palettes and wallpapers in one local transaction.
 
-![Appearance gallery running on nested Hyprland](previews/gallery.png)
+![Appearance gallery running on nested Hyprland](previews/native-gallery.png)
 
 ## Try it
 
@@ -14,11 +14,11 @@ hytheme doctor
 hytheme sandbox
 ```
 
-The installer creates only a symlink at `~/.local/bin/hytheme`. If that directory is outside PATH, use `./hytheme`. The older `apply`, `restore` and `hyprcus` scripts are a separate [personal setup](docs/LEGACY.md) that writes dotfiles. Leave those alone for this installation.
+The installer builds a release binary, links `~/.local/bin/hytheme` and registers **Hyprcus** with your desktop launcher. Rebuild after moving the checkout. If that directory is outside PATH, use `./hytheme`. The older `apply`, `restore` and `hyprcus` scripts are a separate [personal setup](docs/LEGACY.md) that writes dotfiles. Leave those alone for this installation.
 
 **Start with sandbox** if you use Waybar, Islet or another shell. It opens a nested compositor and a gallery with disposable theme storage. Close the nested window to exit. Export wanted presets before leaving. The nested session isolates appearance and IPC, but apps still have your user privileges and may access your home and hardware. Avoid lock, brightness and audio tests there. Use one session per data directory.
 
-Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. Use the color buttons or choose an image, then Extract colors. Windows and Shell expose geometry and layout. Details accepts typed values and JSON lists. Save as creates an independent preset with a fresh lowercase ID. Ctrl+P tries the current edits for ten seconds. Ctrl+Enter applies them and Ctrl+Z rolls back a switch. Discard edits reloads the selected preset. Restore desktop removes the overlay and clears the undo stack.
+Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. Use the color buttons or choose an image, then Extract. Windows and Shell expose geometry and layout. Details accepts typed values and JSON lists. Save as creates an independent preset with a fresh lowercase ID. Ctrl+P tries the current edits for ten seconds. Ctrl+Enter applies them and Ctrl+Z rolls back a switch. Original reloads the selected preset. Reset removes the overlay and clears the undo stack.
 
 ## Eight starting points
 
@@ -31,11 +31,8 @@ Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. U
 
 ## Dependencies and scope
 
-Python 3.10+ at /usr/bin/python3, Pillow, Pycairo, PyGObject with GI Cairo, GTK 3, GtkLayerShell 0.1 typelib and library, Hyprland and hyprctl. Sandbox also requires dbus-run-session. No root service, network account or background watcher is required.
+Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Controls, Wayland and Hyprland 0.53.x. Sandbox uses dbus-run-session. Zenity supplies the native file and color dialogs. The launcher and terminal tiles use Wofi and Foot. Install these separately using your distribution's packages. No Python interpreter is used in the native runtime. The old GTK implementation is available separately as `./hytheme-gtk` for migration. Reset it before applying a native theme.
 
-- Ubuntu or Debian family packages typically include python3-gi, python3-gi-cairo, python3-cairo, python3-pil, gir1.2-gtk-3.0 and gir1.2-gtklayershell-0.1.
-- Arch family packages include python-gobject, python-cairo, python-pillow, gtk3 and gtk-layer-shell.
-- Fedora family packages include python3-gobject, python3-cairo, python3-pillow, gtk3 and gtk-layer-shell.
 - Check distribution availability. The tested host is Ubuntu with Hyprland 0.53.3. Arch and Fedora are untested. Other versions are gated for live changes. Current Lua configurations need a separate backend, see [research](docs/PLAN.md). Do not downgrade a working compositor to try this software.
 
 ## Commands
@@ -50,7 +47,7 @@ hytheme apply glass
 hytheme random
 hytheme next
 hytheme current
-hytheme edit void                          # terminal prompts in a TTY
+hytheme edit void                          # open the editor
 hytheme duplicate glass ice
 hytheme edit zen --set rounding=8 --set gap=3 --save-as calm
 hytheme apply calm --wallpaper ~/Pictures/hills.jpg --auto --save-as hills
@@ -64,7 +61,7 @@ hytheme schedule --day nordic --night void --workspace 3=zen
 hytheme watch
 ```
 
-The optional foreground watcher reads the schedule every four seconds. Day is 07:00–19:00 local. The focused workspace takes precedence and changes the entire session. Stop with Ctrl+C. Eco removes blur, shadows, motion and desktop widgets and uses an opaque shell. Static preview returns a supplied screenshot, bundled capture or wallpaper. Use a live preview for exact edits.
+The optional foreground watcher listens for workspace changes and rechecks local time at one-minute intervals. Day is 07:00–19:00 local. The focused workspace takes precedence and changes the entire session. Stop with Ctrl+C. Eco removes blur, shadows, motion and desktop widgets and uses an opaque shell. Static preview writes the wallpaper to a new PNG. Gallery thumbnails use screenshots when available. Use a live preview for exact edits.
 
 ### Session behavior
 
@@ -77,12 +74,12 @@ bind = SUPER CTRL, N, exec, ~/.local/bin/hytheme next
 
 ### Application adapters
 
-Hytheme draws wallpaper itself using a bottom layer. The shell handles workspace navigation, app search, quick controls, a media panel, desktop widgets and feedback overlays. Optional helpers include wpctl, brightnessctl, playerctl, swaync-client and makoctl. It leaves the notification bus to the installed daemon. Hardware key events outside the shell do not generate its OSD.
+Quickshell draws a wallpaper on the background layer. Existing wallpaper services may cover it. The shell handles workspace navigation, app search, quick controls, a media panel, desktop widgets. Optional helpers include wpctl, brightnessctl, playerctl, swaync-client and makoctl. It leaves the notification bus to the installed daemon. Hardware key events outside the shell do not generate its OSD.
 
-Installed apps receive generated files in each generation. Use `hytheme launch foot`, `hytheme launch ghostty`, `hytheme launch kitty`, `hytheme launch wofi`, `hytheme launch rofi`, `hytheme launch fastfetch`, `hytheme launch waybar`, `hytheme launch swaync`, `hytheme launch gtk APP` or `hytheme launch qt APP`. Only launch one panel or notification daemon of each kind. GTK 3 and Qt Widgets styling is process-local. Single-instance apps, libadwaita and Qt Quick may ignore it. Icon and cursor settings apply to the shell or compatible child processes. Existing application processes do not automatically reload. `hytheme launch hyprlock` actually locks the session. Review the generated layout and confirm you have working authentication before use.
+Adapters receive generated files in each generation. Use `hytheme launch foot`, `hytheme launch ghostty`, `hytheme launch kitty`, `hytheme launch wofi`, `hytheme launch rofi`, `hytheme launch fastfetch`, `hytheme launch waybar`, `hytheme launch swaync`, `hytheme launch gtk APP` or `hytheme launch qt APP`. Only launch one panel or notification daemon of each kind. GTK 3 and Qt Widgets styling is process-local. Single-instance apps, libadwaita and Qt Quick may ignore it. Icon and cursor settings apply to the shell or compatible child processes. Existing application processes do not automatically reload. `hytheme launch hyprlock` actually locks the session. Review the generated layout and confirm you have working authentication before use.
 
 ### Recovery
 
-Run `hytheme rollback` to restore the previous generation, or `hytheme reset` to return to the on-disk configuration. If the compositor is unhealthy, exit the watcher and restart the session without resume. The CLI writes state to `~/.local/share/hytheme` or HYTHEME_HOME. Each generation includes a private copy of the standard hypr/hyprland.conf when present. Includes and alternate config entry points are never rewritten or backed up. Generations can contain private data and accumulate until manually archived. Never upload the state directory. Export only reviewed presets. To uninstall, reset and remove just the installed symlink.
+Run `hytheme rollback` to restore the previous generation, or `hytheme reset` to return to the on-disk configuration. If the compositor is unhealthy, exit the watcher and restart the session without resume. The CLI writes state to `~/.local/share/hytheme` or HYTHEME_HOME. Each generation includes a private copy of the standard hypr/hyprland.conf when present. Includes and alternate config entry points are never rewritten or backed up. Generations can contain private data and accumulate until manually archived. Never upload the state directory. Export only reviewed presets. To uninstall, reset and remove the installed symlink and io.github.Zolb646.Hyprcus.desktop entry from your user applications directory.
 
 [Theme format](docs/THEMES.md) · [Architecture](docs/ARCHITECTURE.md) · [Verification](docs/TESTING.md) · [Contributing](CONTRIBUTING.md)

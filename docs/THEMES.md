@@ -23,7 +23,7 @@ Run `hytheme discover community` then `hytheme import community/ember` and `hyth
 
 ## Fields
 
-See [the schema and defaults](../engine/model.py) and [Glass](../themes/glass/theme.json) for exact ranges. Unknown fields are rejected.
+See [the schema and defaults](../src/schema.json) and [Glass](../themes/glass/theme.json) for exact ranges. Unknown fields are rejected.
 
 - Metadata includes name, description, author and integer version 1. Asset fields wallpaper and screenshot accept plain relative filenames with lowercase png, jpg, jpeg or webp extension, at most 24 MiB and at most 32 million pixels each. No asset symlinks, nested paths or commands. The manifest must be smaller than 128 KiB. Strip private metadata before sharing.
 - Palette order is background, elevated surface, text, accent, gradient end. Use five #RRGGBB strings. Components maps an adapter ID to enabled and/or a replacement palette. Font, icons and cursor use locally installed family names.

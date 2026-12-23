@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+[[ ${HYTHEME_TEST:-} == isolated && $XDG_RUNTIME_DIR == /tmp/* && $HYTHEME_HOME == "$XDG_RUNTIME_DIR/data" ]] || exit 2
+bin=./target/release/hytheme
+$bin reset
+baseline=$(hyprctl getoption decoration:rounding)
+bindings=$(hyprctl -j binds)
+$bin doctor
+for key in glass retro cyberpunk productivity zen monochrome void nordic; do
+  $bin apply "$key"
+  [[ $($bin current) == "$key" ]]
+  [[ -z $(hyprctl configerrors) ]]
+  [[ "$(hyprctl -j binds)" == "$bindings" ]]
+  grep -q 'hyprcus-.*-bar, pid: [0-9]' <<<"$(hyprctl layers)"
+done
+$bin apply glass --set rounding=31
+grep -q 'int: 31' <<<"$(hyprctl getoption decoration:rounding)"
+$bin preview void --live 1
+[[ $($bin current) == glass ]]
+fake=$(mktemp -d "$XDG_RUNTIME_DIR/failure.XXXXXX")
+mkdir -p "$fake/.local/bin"
+printf '#!/bin/sh\nexit 1\n' > "$fake/.local/bin/qs"
+chmod +x "$fake/.local/bin/qs"
+if HOME="$fake" "$bin" apply retro; then exit 1; fi
+grep -q 'int: 31' <<<"$(hyprctl getoption decoration:rounding)"
+[[ $($bin current) == glass ]]
+$bin rollback
+[[ $($bin current) == nordic ]]
+$bin reset
+[[ $(hyprctl getoption decoration:rounding) == "$baseline" ]]
+echo "Live tests passed"

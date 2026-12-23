@@ -1,0 +1,229 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::{
+    io::{Read, Write},
+    os::unix::net::UnixStream,
+    process::Stdio,
+    thread::sleep,
+    time::Duration,
+};
+#[derive(Serialize, Deserialize, Default)]
+struct State {
+    stack: Vec<PathBuf>,
+}
+fn state() -> Result<State> {
+    let file = data().join("session.json");
+    if !file.exists() {
+        return Ok(State::default());
+    }
+    Ok(serde_json::from_slice(&fs::read(file)?)?)
+}
+pub fn current() -> Result<Option<PathBuf>> {
+    Ok(state()?.stack.pop())
+}
+pub fn ipc(request: &str) -> Result<String> {
+    let socket = PathBuf::from(env::var("XDG_RUNTIME_DIR")?)
+        .join("hypr")
+        .join(env::var("HYPRLAND_INSTANCE_SIGNATURE")?)
+        .join(".socket.sock");
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(Duration::from_secs(4)))?;
+    stream.write_all(request.as_bytes())?;
+    let mut s = String::new();
+    stream.read_to_string(&mut s)?;
+    Ok(s.trim().into())
+}
+pub fn check() -> Result<()> {
+    ensure!(
+        ipc("/version")?
+            .lines()
+            .next()
+            .unwrap_or("")
+            .contains("0.53."),
+        "Live updates require Hyprland 0.53.x"
+    );
+    ensure!(
+        ipc("/configerrors")?.is_empty(),
+        "Existing compositor errors"
+    );
+    Ok(())
+}
+pub fn verify(file: &Path) -> Result<()> {
+    let out = Command::new("Hyprland")
+        .arg("--verify-config")
+        .arg("-c")
+        .arg(file)
+        .output()?;
+    let log = String::from_utf8_lossy(&out.stdout);
+    ensure!(
+        out.status.success() && log.contains("config ok"),
+        "Invalid fragment: {log}"
+    );
+    Ok(())
+}
+fn reload(dir: Option<&PathBuf>) -> Result<()> {
+    ensure!(ipc("/reload")? == "ok", "Reload failed");
+    sleep(Duration::from_millis(220));
+    if let Some(path) = dir {
+        let response = ipc(&format!(
+            "/keyword source {}",
+            path.join("hypr.conf").display()
+        ))?;
+        ensure!(response == "ok", "{response}")
+    }
+    let errors = ipc("/configerrors")?;
+    ensure!(errors.is_empty(), "{errors}");
+    Ok(())
+}
+fn stop(dir: &Path) {
+    if let Ok(pid) = fs::read_to_string(dir.join("pid"))
+        && let Ok(pid) = pid.parse::<u32>()
+        && pid > 1
+        && let Ok(args) = fs::read(format!("/proc/{pid}/cmdline"))
+        && args
+            .split(|c| *c == 0)
+            .any(|a| a == dir.join("shell.qml").as_os_str().as_encoded_bytes())
+    {
+        let _ = Command::new("kill").arg(pid.to_string()).status();
+    }
+}
+fn namespace(dir: &Path) -> String {
+    format!("hyprcus-{}", dir.file_name().unwrap().to_string_lossy())
+}
+fn start(dir: &Path) -> Result<()> {
+    let tag = namespace(dir);
+    let log = fs::File::create(dir.join("shell.log"))?;
+    let mut launch = qs(&dir.join("shell.qml"))?;
+    // Only call async-signal-safe setsid between fork and exec.
+    // Keep the shell alive after its launching terminal closes.
+    unsafe {
+        launch.pre_exec(|| {
+            if libc::setsid() < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut proc = launch
+        .env("HC_NS", &tag)
+        .env("HC_THEME", fs::read_to_string(dir.join("theme.json"))?)
+        .env("HC_WALL", dir.join("wall.png"))
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .spawn()?;
+    let ready = (|| -> Result<()> {
+        fs::write(dir.join("pid"), proc.id().to_string())?;
+        for _ in 0..60 {
+            sleep(Duration::from_millis(70));
+            if proc.try_wait()?.is_some() {
+                break;
+            }
+            let layers = ipc("/layers")?;
+            if layers.contains(&format!("{tag}-bar")) && layers.contains(&format!("{tag}-wall")) {
+                return Ok(());
+            }
+        }
+        bail!(
+            "Quickshell failed: {}",
+            fs::read_to_string(dir.join("shell.log"))?
+        )
+    })();
+    if ready.is_err() {
+        let _ = proc.kill();
+        let _ = proc.wait();
+    }
+    ready
+}
+pub fn switch(
+    action: &str,
+    new: Option<(&str, V)>,
+    expected: Option<&PathBuf>,
+) -> Result<Option<PathBuf>> {
+    fs::create_dir_all(data())?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data().join("session.lock"))?;
+    lock.lock()?;
+    let mut s = state()?;
+    let old = s.stack.last().cloned();
+    if expected.is_some() && expected != old.as_ref() {
+        return Ok(old);
+    }
+    check()?;
+    if data().join("active").exists() {
+        bail!("Reset the legacy GTK session before switching")
+    }
+    if let Some((k, t)) = new {
+        let fragment = model::fragment(&t)?;
+        let temp = tempfile::Builder::new().prefix("gen-").tempdir_in(data())?;
+        let p = temp.path();
+        fs::write(p.join("hypr.conf"), fragment)?;
+        verify(&p.join("hypr.conf"))?;
+        adapters::render(&t, p)?;
+        fs::write(p.join("theme.json"), t.to_string())?;
+        fs::write(p.join("id"), k)?;
+        fs::copy(root().join("qml/Desktop.qml"), p.join("shell.qml"))?;
+        let config = env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".config"))
+            .join("hypr/hyprland.conf");
+        if config.is_file() {
+            fs::copy(config, p.join("baseline.conf"))?;
+        }
+        let img = model::wall(&t);
+        if t["wallpaper"] == "" {
+            fs::copy(img, p.join("wall.png"))?;
+        } else {
+            image::open(img)?
+                .thumbnail(3840, 2160)
+                .save(p.join("wall.png"))?
+        }
+        s.stack.push(temp.keep())
+    } else {
+        match action {
+            "reset" => s.stack.clear(),
+            "rollback" => {
+                s.stack.pop().context("No earlier generation")?;
+            }
+            "resume" => {
+                let dir = old.as_ref().context("No saved theme")?;
+                reload(Some(dir))?;
+                if !ipc("/layers")?.contains(&namespace(dir))
+                    && let Err(e) = start(dir)
+                {
+                    reload(None)?;
+                    return Err(e);
+                }
+                return Ok(old);
+            }
+            _ => bail!("Unknown action"),
+        }
+    }
+    let target = s.stack.last();
+    if target == old.as_ref() {
+        return Ok(old);
+    }
+    let result = (|| -> Result<()> {
+        reload(target)?;
+        if let Some(p) = target {
+            start(p)?
+        }
+        let mut file = tempfile::NamedTempFile::new_in(data())?;
+        serde_json::to_writer(&mut file, &s)?;
+        file.persist(data().join("session.json"))?;
+        Ok(())
+    })();
+    if let Err(err) = result {
+        if let Some(p) = target {
+            stop(p)
+        }
+        reload(old.as_ref()).context(format!("Recovery failed after {err}"))?;
+        return Err(err);
+    }
+    if let Some(p) = old {
+        stop(&p)
+    }
+    Ok(target.cloned())
+}
