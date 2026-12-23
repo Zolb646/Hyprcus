@@ -2,7 +2,7 @@
   "edge": "top",
   "dock": "bottom",
   "desktop": "none",
-  "indicator": "lines",
+  "indicator": "dots",
   "panel": "center",
   "launcher": "list",
   "lock": "right",
@@ -14,13 +14,13 @@
   "name": "Monochrome",
   "pattern": "monochrome",
   "palette": [
-    "#dedede",
-    "#c6c6c6",
-    "#181818",
-    "#393939",
-    "#656565"
+    "#101013",
+    "#2c2c31",
+    "#fafafa",
+    "#eeeeef",
+    "#929298"
   ],
-  "rounding": 7,
+  "rounding": 14,
   "border": 1,
   "gap": 4,
   "outer": 8,
@@ -28,10 +28,10 @@
   "shadow": 8,
   "speed": 2,
   "inactive": 1,
-  "alpha": 1,
-  "height": 36,
-  "radius": 4,
-  "margin": 0,
+  "alpha": 0.95,
+  "height": 40,
+  "radius": 21,
+  "margin": 8,
   "motion": "fade",
   "layout": "dwindle",
   "modules": [
@@ -40,8 +40,6 @@
       "title"
     ],
     [
-      "apps",
-      "clock",
       "island"
     ],
     [

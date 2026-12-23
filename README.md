@@ -20,6 +20,14 @@ The installer builds a release binary, links `~/.local/bin/hytheme` and register
 
 Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. Use the color buttons or choose an image, then Extract. Windows and Shell expose geometry and layout. Details accepts typed values and JSON lists. Save as creates an independent preset with a fresh lowercase ID. Ctrl+P tries the current edits for ten seconds. Ctrl+Enter applies them and Ctrl+Z rolls back a switch. Original reloads the selected preset. Reset removes the overlay and clears the undo stack.
 
+## Island and quick switching
+
+Click **◈ Themes** on a horizontal bar or **◈** on a compact rail. Select a thumbnail to apply immediately. The first eight entries also accept number keys. Use Undo to step back or Edit to open the full gallery. The island floats above windows without reserving additional space.
+
+![Quick theme picker](previews/island.png)
+
+Hover over the center capsule to see media controls, or click to keep it open. Seek support depends on the active MPRIS player. Controls provides audio and backlight sliders. Click outside to dismiss. Escape is available when the panel has keyboard focus. Horizontal layouts dedicate the center to the island and move additional center modules to the leading group.
+
 ## Eight starting points
 
 | | |
