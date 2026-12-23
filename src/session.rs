@@ -135,6 +135,24 @@ fn start(dir: &Path) -> Result<()> {
     }
     ready
 }
+// Optional user-managed integration. Never run it in a preview session.
+fn sync_panels() {
+    if data() != home().join(".local/share/hytheme")
+        || !home()
+            .join(".config/systemd/user/hyprcus-panels.service")
+            .is_file()
+    {
+        return;
+    }
+    if !Command::new("systemctl")
+        .args(["--user", "start", "hyprcus-panels.service"])
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        eprintln!("Could not synchronize user panels. Check hyprcus-panels.service.");
+    }
+}
+
 pub fn switch(
     action: &str,
     new: Option<(&str, V)>,
@@ -196,6 +214,7 @@ pub fn switch(
                     reload(None)?;
                     return Err(e);
                 }
+                sync_panels();
                 return Ok(old);
             }
             _ => bail!("Unknown action"),
@@ -225,5 +244,6 @@ pub fn switch(
     if let Some(p) = old {
         stop(&p)
     }
+    sync_panels();
     Ok(target.cloned())
 }
