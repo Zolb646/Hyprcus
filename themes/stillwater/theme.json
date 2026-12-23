@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "Stillwater",
+  "description": "Moonlit lake · floating workspace strip and contextual playback",
+  "pattern": "stillwater",
+  "wallpaper": "lake.png",
+  "palette": ["#081c28", "#23424f", "#e6f2f1", "#ffd19a", "#80c8c2"],
+  "rounding": 15,
+  "border": 1,
+  "gap": 5,
+  "outer": 10,
+  "blur": 3,
+  "shadow": 12,
+  "inactive": 0.99,
+  "height": 46,
+  "radius": 22,
+  "margin": 7,
+  "alpha": 0.96,
+  "launcher": "list",
+  "panel": "center",
+  "motion": "slidefade",
+  "modules": [["apps","workspaces"],["island"],["sound","battery","clock"]]
+}

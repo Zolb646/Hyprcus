@@ -19,10 +19,13 @@ fn cli(dir: &std::path::Path, args: &[&str], success: bool) -> String {
 fn round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path();
-    assert_eq!(cli(p, &["catalog"], true).trim(), "[]");
-    for op in ["next", "random"] {
-        cli(p, &[op], false);
-    }
+    let initial: serde_json::Value = serde_json::from_str(&cli(p, &["catalog"], true)).unwrap();
+    let presets = initial.as_array().unwrap();
+    let lake = presets
+        .iter()
+        .find(|row| row["key"] == "stillwater")
+        .unwrap();
+    assert!(std::path::Path::new(lake["theme"]["wallpaper"].as_str().unwrap()).is_file());
     cli(p, &["create", "base"], true);
     cli(p, &["create", "base"], false);
     cli(
@@ -34,7 +37,7 @@ fn round_trip() {
     cli(p, &["import", "copy"], true);
     cli(p, &["import", "copy"], false);
     let rows: serde_json::Value = serde_json::from_str(&cli(p, &["catalog"], true)).unwrap();
-    assert_eq!(rows.as_array().unwrap().len(), 3);
+    assert_eq!(rows.as_array().unwrap().len(), presets.len() + 3);
     assert_eq!(
         rows.as_array()
             .unwrap()

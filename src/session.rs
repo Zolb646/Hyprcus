@@ -179,7 +179,7 @@ pub fn switch(
         let p = temp.path();
         fs::write(p.join("hypr.conf"), fragment)?;
         verify(&p.join("hypr.conf"))?;
-        for name in ["Launcher.qml", "Dock.qml"] {
+        for name in ["Launcher.qml", "Dock.qml", "LakeBar.qml"] {
             fs::copy(root().join("qml").join(name), p.join(name))?;
         }
         adapters::render(&t, p)?;

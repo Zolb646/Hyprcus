@@ -10,7 +10,7 @@ a=fixture-a-$$
 b=fixture-b-$$
 $bin create "$a"
 $bin edit "$a" --set edge=left --save-as "$b"
-for key in "$a" "$b"; do
+for key in stillwater "$a" "$b"; do
   $bin apply "$key"
   [[ $($bin current) == "$key" ]]
   dir=$(jq -r '.stack[-1]' "$HYTHEME_HOME/session.json")

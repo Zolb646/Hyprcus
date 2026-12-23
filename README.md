@@ -2,7 +2,9 @@
 
 A Rust CLI and desktop appearance editor built with Quickshell and Qt 6 for Hyprland 0.53.x. Experimental. Switch layouts, controls, animations, palettes and wallpapers in one local transaction.
 
-The collection starts empty. Choose **Create theme** to start from schema defaults or **Import folder** to load a local package. No preset is applied automatically.
+Stillwater pairs an original mountain lake illustration with a single floating bar. Click the sunset for apps, the date for appearance and the speaker for controls. Playback adds a track button. Run `hytheme apply stillwater` to activate it.
+
+![Stillwater on Hyprland](previews/stillwater.png)
 
 ## Try it
 

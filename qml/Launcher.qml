@@ -6,6 +6,7 @@ import Quickshell.Widgets
 
 Rectangle {
     id: launcher
+    property color surface: "#11131a"
     required property color accent
     required property bool compact
     signal dismiss()
@@ -38,8 +39,8 @@ Rectangle {
     color:"#141720"
     border.color:"#363c49"
     gradient:Gradient {
-        GradientStop {position:0;color:Qt.tint("#171a24",Qt.alpha(launcher.accent,.065))}
-        GradientStop {position:1;color:"#11131a"}
+        GradientStop {position:0;color:Qt.tint(launcher.surface,Qt.alpha(launcher.accent,.065))}
+        GradientStop {position:1;color:launcher.surface}
     }
     MouseArea {anchors.fill:parent;onClicked:query.forceActiveFocus()}
     ColumnLayout {
