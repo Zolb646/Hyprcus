@@ -23,7 +23,7 @@ ShellRoot {
     readonly property bool canScrub: !!player?.canSeek && !!player?.lengthSupported && player.length>0
     readonly property bool islandMode: ["glass","monochrome","cyberpunk"].includes(style)
     readonly property bool square: ["void","retro","cyberpunk","productivity"].includes(style)
-    readonly property string feature: ({stillwater:"",plain:"",zen:"Focus",nordic:"Calendar",productivity:"Windows",retro:"Start",cyberpunk:"System",monochrome:"Desktops",glass:"Launch",void:""})[style]
+    readonly property string feature: ({ossuary:"",stillwater:"",plain:"",zen:"Focus",nordic:"Calendar",productivity:"Windows",retro:"Start",cyberpunk:"System",monochrome:"Desktops",glass:"Launch",void:""})[style]
     readonly property string page:feature.toLowerCase()
     readonly property var windows:ToplevelManager.toplevels.values
     property int remaining:1500
@@ -224,6 +224,8 @@ ShellRoot {
     PanelWindow {
         id:bar
         readonly property bool lake:root.style==="stillwater"&&!root.vertical
+        readonly property bool bone:root.style==="ossuary"&&root.vertical
+        Loader {anchors.fill:parent;active:bar.bone;sourceComponent:Component {BoneRail {shell:root;now:clock.date}}}
         LakeBar {visible:bar.lake;anchors.centerIn:parent;shell:root;now:clock.date;scale:Math.min(1,parent.width/width)}
         Rectangle {
             anchors.fill:parent
@@ -285,10 +287,10 @@ ShellRoot {
         color:"transparent"
         anchors {left:root.t.edge!=="right";right:root.t.edge!=="left";top:root.t.edge!=="bottom";bottom:root.t.edge!=="top"}
         margins {top:root.t.margin;bottom:root.t.margin;left:root.t.margin;right:root.t.margin}
-        implicitWidth:root.vertical?Math.max(72,root.t.height):1
+        implicitWidth:root.vertical?Math.max(bar.bone?44:72,root.t.height):1
         implicitHeight:root.vertical?1:Math.max(40,root.t.height)
         Repeater {
-            model:bar.lake?[]:root.t.modules
+            model:bar.lake||bar.bone?[]:root.t.modules
             Group {
                 required property var modelData
                 required property int index
@@ -433,7 +435,7 @@ ShellRoot {
         onVisibleChanged:if(visible){readLight.running=true;card.forceActiveFocus();unfold.restart()}
         MouseArea {anchors.fill:parent;onClicked:root.panel=""}
         Launcher {
-            id:launcher;surface:bar.lake?root.bg:"#11131a"
+            id:launcher;surface:bar.lake||bar.bone?root.bg:"#11131a"
             onDismiss:root.panel=""
             visible:root.panel==="apps"
             anchors.centerIn:parent
@@ -449,7 +451,7 @@ ShellRoot {
             height:Math.min(parent.height-40,root.panel==="themes"?352:root.panel==="calendar"?384:root.panel==="media"?root.canScrub?198:156:root.panel===root.page?330:248)
             x:root.vertical?(root.t.edge==="left"?88:parent.width-width-88):root.style==="retro"?12:(parent.width-width)/2
             y:root.vertical?(parent.height-height)/2:root.bottom?parent.height-height-7:7
-            radius:root.square?6:26;color:bar.lake?root.bg:root.style==="zen"?"#241f1b":root.style==="nordic"?"#192432":root.style==="retro"?"#26223d":root.style==="cyberpunk"?"#100c1e":"#101115";border.color:root.style==="cyberpunk"?root.accent:"#39393f"
+            radius:bar.bone?10:root.square?6:26;color:bar.lake||bar.bone?root.bg:root.style==="zen"?"#241f1b":root.style==="nordic"?"#192432":root.style==="retro"?"#26223d":root.style==="cyberpunk"?"#100c1e":"#101115";border.color:root.style==="cyberpunk"?root.accent:"#39393f"
             transformOrigin:root.bottom?Item.Bottom:Item.Top
             NumberAnimation {id:unfold;target:card;property:"scale";from:.76;to:1;duration:root.t.speed?265:0;easing.type:Easing.OutCubic}
             Behavior on height {NumberAnimation {duration:root.t.speed?180:0;easing.type:Easing.OutCubic}}
