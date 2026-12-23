@@ -1,0 +1,33 @@
+# Theme package v1
+
+Create a directory such as `community/ember` containing `theme.json`. IDs match `[a-z][a-z0-9-]{0,47}`. Use a unique ID. A minimal example:
+
+```json
+{
+  "version": 1,
+  "name": "Ember",
+  "description": "Low light, left rail and a bookend dock",
+  "author": "Example",
+  "extends": "zen",
+  "edge": "left",
+  "dock": "right",
+  "pins": ["apps", "terminal", "files"],
+  "quick": ["volume", "media", "brightness", "appearance"],
+  "modules": [["apps", "workspaces"], ["media"], ["clock", "settings"]],
+  "palette": ["#171411", "#332925", "#f9efd1", "#ffb46d", "#ec8070"],
+  "components": {"waybar": {"enabled": false}}
+}
+```
+
+Run `hytheme discover community` then `hytheme import community/ember` and `hytheme validate ember`. Import resolves inheritance against local presets, copies assets and freezes the result. A child replaces whole fields including lists and component maps. Parent depth is limited to 12 and cycles fail. Export produces a portable directory. There is no hosted registry or automatic code download.
+
+## Fields
+
+See [the schema and defaults](../engine/model.py) and [Glass](../themes/glass/theme.json) for exact ranges. Unknown fields are rejected.
+
+- Metadata includes name, description, author and integer version 1. Asset fields wallpaper and screenshot accept plain relative filenames with lowercase png, jpg, jpeg or webp extension, at most 24 MiB and at most 32 million pixels each. No asset symlinks, nested paths or commands. The manifest must be smaller than 128 KiB. Strip private metadata before sharing.
+- Palette order is background, elevated surface, text, accent, gradient end. Use five #RRGGBB strings. Components maps an adapter ID to enabled and/or a replacement palette. Font, icons and cursor use locally installed family names.
+- Windows use active, inactive, rounding, border, angle, gap, outer, blur, shadow and layout (master or dwindle). Speed controls animation duration in compositor units, zero disables motion. Curve is a four-number cubic Bézier. Motion accepts slide, slidevert, fade and slidefade.
+- Shell geometry uses edge, height, margin, radius and alpha. Modules contains three ordered groups for start, center and end. Available unique items are apps, workspaces, title, clock, island, sound, light, battery, settings, monitor, media and alerts. Include a way to open settings. The island opens the player. Workspace_count is spelled `workspace_count` and ranges from 1 to 10. Indicator selects numbers, dots or lines.
+- Dock accepts off, left, right or bottom. Pins orders apps, terminal, files, media, settings and appearance. Quick orders volume, brightness, media, appearance, next and apps. Desktop selects clock, stats, media or none. Launcher uses list or grid. Panel and lock choose left, center or right. Notification uses a corner, osd an upper or lower edge. Hover uses fill or outline. Transition uses fade or slide. Pattern selects any built-in wallpaper design.
+- To customize at the command line use repeated `--set KEY=JSON` flags. Plain text is accepted for string fields. For example `hytheme edit retro --set 'pins=["files","apps"]' --set edge=bottom --save-as pocket`. Save under a new ID to keep the old preset.

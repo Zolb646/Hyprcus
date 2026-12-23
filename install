@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+bin=${PREFIX:-"$HOME/.local"}/bin
+mkdir -p "$bin"
+if [ -e "$bin/hytheme" ] || [ -L "$bin/hytheme" ]; then
+    if [ "$(readlink -f "$bin/hytheme")" = "$root/hytheme" ]; then exit 0; fi
+    echo "Refusing to replace $bin/hytheme" >&2
+    exit 1
+fi
+ln -sT "$root/hytheme" "$bin/hytheme"
+printf 'Installed %s/hytheme\n' "$bin"

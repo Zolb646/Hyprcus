@@ -1,0 +1,68 @@
+{
+  "edge": "top",
+  "dock": "off",
+  "desktop": "none",
+  "indicator": "dots",
+  "panel": "left",
+  "launcher": "list",
+  "lock": "left",
+  "hover": "outline",
+  "transition": "fade",
+  "osd": "top",
+  "notification": "top-left",
+  "version": 1,
+  "name": "Void",
+  "pattern": "void",
+  "palette": [
+    "#050505",
+    "#191919",
+    "#ffffff",
+    "#eeeeee",
+    "#777777"
+  ],
+  "rounding": 0,
+  "border": 1,
+  "gap": 1,
+  "outer": 0,
+  "blur": 0,
+  "shadow": 0,
+  "speed": 0,
+  "inactive": 1,
+  "alpha": 1,
+  "height": 28,
+  "radius": 0,
+  "margin": 0,
+  "motion": "fade",
+  "layout": "dwindle",
+  "modules": [
+    [
+      "apps",
+      "workspaces"
+    ],
+    [
+      "clock"
+    ],
+    [
+      "sound",
+      "battery",
+      "settings"
+    ]
+  ],
+  "font": "Sans",
+  "curve": [
+    0.2,
+    0.9,
+    0.3,
+    1
+  ],
+  "description": "Near-black canvas, crisp edges and instant focus",
+  "quick": [
+    "volume",
+    "brightness",
+    "appearance"
+  ],
+  "pins": [
+    "apps",
+    "terminal"
+  ]
+}

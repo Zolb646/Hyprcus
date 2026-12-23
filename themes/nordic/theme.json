@@ -1,0 +1,73 @@
+{
+  "edge": "left",
+  "dock": "bottom",
+  "desktop": "stats",
+  "indicator": "lines",
+  "panel": "left",
+  "launcher": "list",
+  "lock": "left",
+  "hover": "fill",
+  "transition": "slide",
+  "osd": "bottom",
+  "notification": "top-left",
+  "version": 1,
+  "name": "Nordic",
+  "pattern": "nordic",
+  "palette": [
+    "#242f40",
+    "#39485b",
+    "#eceff4",
+    "#88c0d0",
+    "#a3be8c"
+  ],
+  "rounding": 12,
+  "border": 2,
+  "gap": 6,
+  "outer": 12,
+  "blur": 4,
+  "shadow": 16,
+  "speed": 4,
+  "inactive": 0.95,
+  "alpha": 0.96,
+  "height": 46,
+  "radius": 12,
+  "margin": 8,
+  "motion": "slidevert",
+  "layout": "master",
+  "modules": [
+    [
+      "apps",
+      "workspaces"
+    ],
+    [
+      "island"
+    ],
+    [
+      "sound",
+      "battery",
+      "clock",
+      "settings"
+    ]
+  ],
+  "font": "Sans",
+  "curve": [
+    0.2,
+    0.9,
+    0.3,
+    1
+  ],
+  "description": "A vertical rail, icy ridgelines and system telemetry",
+  "quick": [
+    "volume",
+    "media",
+    "brightness",
+    "next",
+    "appearance"
+  ],
+  "pins": [
+    "files",
+    "terminal",
+    "apps",
+    "settings"
+  ]
+}
