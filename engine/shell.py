@@ -60,13 +60,16 @@ css.load_from_data(
     f"""
 * {{font: 600 13px "{d["font"]}";color:{fg};min-width:0;min-height:0;text-shadow:none;box-shadow:none;}}
 window {{background:transparent;}}
-#surface,tooltip {{background:{rgba(bg, d["alpha"])};border-radius:{radius}px;padding:3px;}}
+#surface,#cluster,tooltip {{background:{rgba(bg, d["alpha"])};border-radius:{radius}px;padding:3px;}}
 #floating {{background:{bg};border-radius:{radius}px;padding:18px;border:1px solid {tile};}}
 button {{background:transparent;border-radius:{max(0, radius - 3)}px;border:none;padding:6px;transition:{time}ms ease;}}
 button:hover,button:focus {{{hover};}}
 #active {{background:{a};}} #active label {{color:{bg};}}
 #island {{background:{tile};padding:5px 14px;}}
-#large {{font-size:34px;}} #accent {{color:{a};}}
+#cluster,#surface {{border:1px solid {rgba(fg, 0.12)};padding:4px 9px;}}
+#cluster #island {{background:transparent;}}
+#other label {{color:{rgba(fg, 0.55)};}}
+#large {{font-size:48px;font-weight:300;letter-spacing:-2px;}} #accent {{color:{a};}}
 #quiet {{color:{b};font-size:12px;}}
 entry {{background:{tile};color:{fg};padding:10px;border:none;}}
 """.encode()
@@ -304,7 +307,7 @@ wp.connect("draw", draw)
 wp.show_all()
 wp.input_shape_combine_region(cairo.Region())
 bar = layer("bar", edge, span=True, margin=d["margin"])
-body = box(vert, "surface")
+body = box(vert, "rail" if d["pattern"] in ("glass", "zen", "cyberpunk") else "surface")
 body.set_size_request(d["height"] if vert else -1, -1 if vert else d["height"])
 bar.add(body)
 dynamic = {}
@@ -353,7 +356,7 @@ def widget(name):
 
 groups = []
 for modules in d["modules"]:
-    group = box(vert, space=1)
+    group = box(vert, "cluster" if body.get_name() == "rail" else "", space=3)
     for name in modules:
         group.add(widget(name))
     groups.append(group)
@@ -392,7 +395,7 @@ if d["desktop"] != "none":
     )
     card = box(True, "floating", 8)
     desk.add(card)
-    card.add(text(d["name"], "quiet"))
+    card.add(text(datetime.datetime.now().strftime("%A   %d %b").upper(), "quiet"))
     info = text("", "large" if d["desktop"] == "clock" else "accent")
     card.add(info)
     if d["desktop"] == "media":
@@ -413,7 +416,7 @@ def tick():
         if shutil.which("playerctl")
         else ""
     )
-    song = song or "No media"
+    song = song or "Play music"
     track.set_text(song)
     if d["desktop"] != "none":
         info.set_text(
@@ -429,7 +432,7 @@ def tick():
         )[:20],
         "clock": now.strftime("%H\n%M" if vert else "%H:%M"),
         "monitor": ram if vert else "RAM " + ram,
-        "island": "♫" if vert else "♫   " + song,
+        "island": "♫" if vert else "♫    " + song,
         "battery": batt.read_text().strip() + "%" if batt else "AC",
     }
     for name, btn in dynamic.items():

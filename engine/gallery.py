@@ -31,7 +31,7 @@ def expand(parent, w):
 
 def scroll(w):
     p = Gtk.ScrolledWindow()
-    p.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    p.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
     p.add(w)
     return p
 
@@ -40,7 +40,7 @@ class Gallery:
     def __init__(self, key, d):
         self.busy = False
         self.win = Gtk.Window(
-            title="Hyprcus   /   Appearance", default_width=925, default_height=750
+            title="Hyprcus   /   Appearance", default_width=1260, default_height=750
         )
         self.win.connect("destroy", lambda *_: Gtk.main_quit())
         self.win.connect("delete-event", lambda *_: self.busy)
@@ -49,11 +49,13 @@ class Gallery:
         side = box(True, 14)
         side.set_name("rail")
         root.add(side)
-        side.add(label("Hyprcus", "brand"))
-        side.add(label("COLLECTION", "small"))
+        side.add(label("◈  Hyprcus", "brand"))
+        side.add(label("THEME LIBRARY", "eyebrow"))
         self.items = Gtk.ListBox()
-        expand(side, scroll(self.items))
-        self.items.set_size_request(185, -1)
+        library = scroll(self.items)
+        library.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        expand(side, library)
+        self.items.set_size_request(205, -1)
         side.add(self.button("Import folder…", self.import_theme))
         side.add(
             self.button(
@@ -62,7 +64,7 @@ class Gallery:
             )
         )
         main = box(True, 12)
-        main.set_border_width(20)
+        main.set_border_width(26)
         expand(root, main)
         header = box()
         expand(header, main_title := label("", "heading"))
@@ -70,12 +72,28 @@ class Gallery:
         header.add(self.button("Export…", self.export))
         header.add(self.button("Save as…", self.duplicate))
         main.add(header)
-        self.image = Gtk.Image()
-        main.add(self.image)
+        self.split = box(False, 26)
+        expand(main, self.split)
+        stage = box(True, 14)
+        self.stage = stage
+        expand(self.split, stage)
+        self.image = Gtk.DrawingArea()
+        self.image.set_size_request(280, 148)
+        self.image.connect("draw", self.paint)
+        expand(stage, self.image)
+        self.caption = label("", "caption")
+        self.caption.set_ellipsize(3)
+        stage.add(self.caption)
+        stage.add(label("COLOR PALETTE", "eyebrow"))
         self.colors = box()
-        main.add(self.colors)
+        stage.add(self.colors)
+        self.tools = box()
+        stage.add(self.tools)
         self.controls = box(True)
-        expand(main, self.controls)
+        self.controls.set_name("inspector")
+        self.split.pack_end(self.controls, False, True, 0)
+        self.win.connect("size-allocate", self.resize)
+        self.resize(self.win, self.win.get_allocation())
         self.status = label("", "small")
         self.status.set_ellipsize(3)
         main.add(self.status)
@@ -146,11 +164,19 @@ class Gallery:
             row = box()
             row.set_border_width(9)
             r.add(row)
-            swatch = label("●")
-            swatch.set_markup('<span color="' + d["palette"][3] + '">●</span>')
-            row.add(swatch)
+            thumb = d["screenshot"] or ROOT / "previews" / (k + ".png")
+            if Path(thumb).is_file():
+                row.add(
+                    Gtk.Image.new_from_pixbuf(
+                        GdkPixbuf.Pixbuf.new_from_file_at_scale(str(thumb), 64, 36, True)
+                    )
+                )
+            else:
+                swatch = label("●")
+                swatch.set_markup('<span color="' + d["palette"][3] + '">●</span>')
+                row.add(swatch)
             name = label(d["name"])
-            name.set_max_width_chars(16)
+            name.set_max_width_chars(13)
             name.set_ellipsize(3)
             row.add(name)
             self.items.add(r)
@@ -165,25 +191,54 @@ class Gallery:
             if edited or not Path(p).is_file():
                 p = Path(tmp) / "preview.png"
                 wallpaper(self.d, p, 640, 360)
-            self.image.set_from_pixbuf(
-                GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                    str(p),
-                    min(730, max(380, self.win.get_allocated_width() - 310)),
-                    min(390, max(210, self.win.get_allocated_height() - 470)),
-                    True,
-                )
-            )
+            self.pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(p), 1600, 900, True)
+            self.image.queue_draw()
+
+    def resize(self, win, rect):
+        narrow = rect.width < 1140
+        self.split.set_child_packing(self.stage, not narrow, True, 0, Gtk.PackType.START)
+        self.image.set_size_request(
+            240, max(70, min(235, rect.height - 660)) if narrow else 100
+        )
+        self.stage.set_spacing(6 if rect.height < 850 else 14)
+        self.split.set_orientation(
+            Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL
+        )
+        self.split.set_child_packing(self.controls, narrow, True, 0, Gtk.PackType.END)
+        self.controls.set_size_request(-1 if narrow else 350, 105)
+
+    def paint(self, w, c):
+        import math
+
+        pix = self.pix
+        width, height = w.get_allocated_width(), w.get_allocated_height()
+        scale = min(width / pix.get_width(), height / pix.get_height())
+        a, b = pix.get_width() * scale, pix.get_height() * scale
+        c.translate((width - a) / 2, (height - b) / 2)
+        r = min(18, a / 2, b / 2)
+        for n, (x, y) in enumerate([(a - r, r), (a - r, b - r), (r, b - r), (r, r)]):
+            c.arc(x, y, r, (n - 1) * math.pi / 2, n * math.pi / 2)
+        c.close_path()
+        c.clip()
+        c.scale(scale, scale)
+        Gdk.cairo_set_source_pixbuf(c, pix, 0, 0)
+        c.paint()
 
     def select(self, key, d=None):
         self.key = key
         self.d = d or resolve(key)
         self.title.set_text(self.d["name"][:24])
         self.preview(d is not None)
+        self.caption.set_text(self.d["description"])
         self.message(
-            self.d["description"]
+            self.d["edge"].capitalize()
+            + " bar    /    "
+            + self.d["layout"].capitalize()
+            + "    /    "
+            + self.d["font"]
             or f"{key}   /   {self.d['edge']} bar   ·   {self.d['layout']}   ·   {self.d['font']}"
         )
-        for parent in [self.controls, self.colors]:
+        for parent in [self.controls, self.colors, self.tools]:
             for child in parent.get_children():
                 child.destroy()
         for i, c in enumerate(self.d["palette"]):
@@ -202,13 +257,13 @@ class Gallery:
                 self.preview(True)
 
             b.connect("color-set", changed)
-            self.colors.add(b)
+            expand(self.colors, b)
         for s, fn in [
             ("Wallpaper…", self.pick),
             ("Extract colors", self.extract),
             ("Pattern", lambda: self.set_wall("")),
         ]:
-            self.colors.add(self.button(s, fn))
+            self.tools.add(self.button(s, fn))
         tabs = Gtk.Notebook()
         expand(self.controls, tabs)
         self.entries = {}
@@ -230,10 +285,26 @@ class Gallery:
                 ],
             ),
         ]:
-            grid = Gtk.Grid(column_spacing=16, row_spacing=6, margin=12)
+            grid = Gtk.Grid(column_spacing=16, row_spacing=14, margin=12)
             tabs.append_page(scroll(grid), label(title))
             for i, k in enumerate(keys):
-                grid.attach(label(k.replace("_", " ").capitalize()), 0, i, 1, 1)
+                grid.attach(
+                    label(
+                        {
+                            "active": "Active opacity",
+                            "inactive": "Inactive opacity",
+                            "outer": "Outer gap",
+                            "gap": "Inner gap",
+                            "angle": "Gradient angle",
+                            "alpha": "Shell opacity",
+                            "speed": "Motion duration",
+                        }.get(k, k.capitalize())
+                    ),
+                    0,
+                    i,
+                    1,
+                    1,
+                )
                 if k in RANGES:
                     lo, hi = RANGES[k]
                     step = 0.01 if hi == 1 else 0.1 if k == "speed" else 1
@@ -273,6 +344,7 @@ class Gallery:
                 grid.attach(w, 1, i, 1, 1)
         self.controls.show_all()
         self.colors.show_all()
+        self.tools.show_all()
 
     def document(self):
         d = copy.deepcopy(self.d)
@@ -375,15 +447,30 @@ class Gallery:
 def show(key=None, d=None):
     css = Gtk.CssProvider()
     css.load_from_data(b"""
- window,viewport,notebook,stack,header,tabs,list {background:#15161b;color:#f3f2ed;}
- #rail,#rail viewport,#rail list {background:#101115;}
- #rail {padding:22px 14px;}
- #brand,#heading {font-size:24px;font-weight:800;letter-spacing:-1px;}
- #brand {color:#c1efae;} #small {font-size:12px;color:#a7aab5;}
- button,entry {background:#282a33;border:none;box-shadow:none;color:#f3f2ed;text-shadow:none;border-radius:9px;padding:6px 12px;}
- row {padding:4px;border-radius:9px;} row:selected,button:hover {background:#363b43;color:white;}
- #primary,highlight {background:#c1efae;color:#142310;font-weight:bold;}
- notebook,header {border-color:#30323a;} tab {color:#a7aab5;} tab:checked {color:#c1efae;box-shadow:inset 0 -2px #c1efae;}
+ * {font-family:"Inter",sans-serif;}
+ window,viewport,notebook,stack,header,tabs,list {background:#111216;color:#eeedf5;}
+ #rail,#rail viewport,#rail list {background:#0b0c10;}
+ #rail {padding:28px 14px;border-right:1px solid #292932;}
+ #brand {font-size:24px;font-weight:800;letter-spacing:-1px;color:#d6c8ff;margin-left:10px;}
+ #heading {font-size:36px;font-weight:800;letter-spacing:-1.5px;}
+ #eyebrow {font-size:10px;font-weight:800;letter-spacing:1.8px;color:#a19aaa;margin-top:12px;}
+ #rail #eyebrow {margin-left:10px;}
+ #small {font-size:12px;color:#a5a5b7;}
+ #caption {font-size:15px;color:#c0becc;}
+ button,entry {background:#22232b;border:1px solid #33343c;box-shadow:none;color:#edecf8;text-shadow:none;border-radius:10px;padding:7px 13px;}
+ button.color {padding:0;border:0;} colorswatch {border-radius:9px;min-height:48px;}
+ row {padding:3px;border-radius:11px;margin:2px 0;color:#bebdcb;font-weight:600;}
+ row:hover,button:hover {background:#31303c;color:white;}
+ row:selected {background:#302941;color:#e5d7ff;box-shadow:inset 3px 0 #c6abff;}
+ #primary {background:#cebbff;color:#201736;font-weight:bold;padding:9px 24px;}
+ #primary:hover {background:#e1d6ff;}
+ #inspector,notebook,notebook viewport,stack,header,tabs {background:#191a20;border:0;border-radius:14px;}
+ #inspector {padding:12px;}
+ tab {color:#9695a9;padding:6px 10px;} tab:checked {color:#ddccff;box-shadow:inset 0 -2px #c6aeff;}
+ scale trough,scale highlight {border:0;min-height:4px;border-radius:4px;background:#363642;}
+ scale highlight {background:#bba2f5;}
+ scale slider {background:#e2d7ff;border:0;box-shadow:none;min-width:13px;min-height:13px;margin:-5px;}
+ scale value {color:#ccb7fd;font-family:monospace;}
  """)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
     _gallery = Gallery(key, d)
