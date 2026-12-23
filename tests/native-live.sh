@@ -9,6 +9,16 @@ $bin doctor
 for key in glass retro cyberpunk productivity zen monochrome void nordic; do
   $bin apply "$key"
   [[ $($bin current) == "$key" ]]
+  dir=$(jq -r '.stack[-1]' "$HYTHEME_HOME/session.json")
+  pid=$(cat "$dir/pid")
+  sleep 1.6
+  before=$(hyprctl monitors | grep reserved)
+  qs ipc --pid "$pid" call island feature
+  sleep .3
+  grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
+  [[ $(hyprctl monitors | grep reserved) == "$before" ]]
+  qs ipc --pid "$pid" call island close
+  if grep -q "WARN scene:" "$dir/shell.log"; then cat "$dir/shell.log"; exit 1; fi
   [[ -z $(hyprctl configerrors) ]]
   [[ "$(hyprctl -j binds)" == "$bindings" ]]
   grep -q 'hyprcus-.*-bar, pid: [0-9]' <<<"$(hyprctl layers)"

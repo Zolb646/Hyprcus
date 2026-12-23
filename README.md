@@ -26,16 +26,20 @@ Click **◈ Themes** on a horizontal bar or **◈** on a compact rail. Select a 
 
 ![Quick theme picker](previews/island.png)
 
-Hover over the center capsule to see media controls, or click to keep it open. Seek support depends on the active MPRIS player. Controls provides audio and backlight sliders. Click outside to dismiss. Escape is available when the panel has keyboard focus. Horizontal layouts dedicate the center to the island and move additional center modules to the leading group.
+Media controls appear only while a player reports active playback with a track title. A paused browser does not occupy the bar. Glass, Monochrome and Cyberpunk show a center capsule. Other presets expose a media button during playback. Hover or click to open the player. Pause hides the panel, so resume in your player or with a media key. The timeline requires a positive duration and support for seeking.
+
+![Media panel with simulated playback](previews/player.png)
+
+Each preset has a primary interaction. Switch presets from the diamond even when no media is playing. Click outside an overlay to dismiss it.
 
 ## Eight starting points
 
 | | |
 |---|---|
-| ![Glass](previews/glass.png) **Glass** • media island, dock, blur | ![Void](previews/void.png) **Void** • black, sharp, instant |
-| ![Nordic](previews/nordic.png) **Nordic** • left rail and telemetry | ![Zen](previews/zen.png) **Zen** • sunset hills and soft motion |
-| ![Cyberpunk](previews/cyberpunk.png) **Cyberpunk** • neon deck and glow | ![Retro](previews/retro.png) **Retro** • hard edges and right dock |
-| ![Monochrome](previews/monochrome.png) **Monochrome** • grayscale and lines | ![Productivity](previews/productivity.png) **Productivity** • tight master layout |
+| ![Glass](previews/glass.png) **Glass** • launchpad and playback island | ![Void](previews/void.png) **Void** • black, sharp, instant |
+| ![Nordic](previews/nordic.png) **Nordic** • month calendar on the left rail | ![Zen](previews/zen.png) **Zen** • 5, 25 and 50 minute focus timer |
+| ![Cyberpunk](previews/cyberpunk.png) **Cyberpunk** • live memory meter and window count | ![Retro](previews/retro.png) **Retro** • Start menu and running task buttons |
+| ![Monochrome](previews/monochrome.png) **Monochrome** • numbered workspace overview | ![Productivity](previews/productivity.png) **Productivity** • window switcher on the right rail |
 
 ## Dependencies and scope
 
