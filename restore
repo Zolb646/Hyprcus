@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+base=$HOME/.local/state/hyprcus/base
+test -d "$base"
+cp -a "$base/." "$HOME/.config/"
+hyprctl reload
+pkill -USR2 -x -u "$USER" waybar

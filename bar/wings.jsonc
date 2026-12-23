@@ -1,0 +1,109 @@
+{
+  "layer": "bottom",
+  "position": "top",
+  "exclusive": true,
+  "height": 38,
+  "margin": "0",
+  "modules-left": [
+    "hyprland/workspaces",
+    "custom/layout",
+    "custom/style"
+  ],
+  "modules-right": [
+    "hyprland/language",
+    "custom/bell",
+    "custom/clip",
+    "custom/box",
+    "pulseaudio",
+    "battery"
+  ],
+  "hyprland/workspaces": {
+    "persistent-workspaces": {
+      "*": 5
+    },
+    "format": " ",
+    "on-click": "activate",
+    "ignore-workspaces": [
+      "^special:.*"
+    ]
+  },
+  "hyprland/language": {
+    "format": "{short}",
+    "on-click": "hyprctl switchxkblayout all next"
+  },
+  "pulseaudio": {
+    "format": " ",
+    "format-muted": "\u00d7",
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "scroll-step": 3,
+    "tooltip-format": "Volume {volume}%"
+  },
+  "battery": {
+    "format": " ",
+    "format-charging": " ",
+    "states": {
+      "critical": 15
+    },
+    "tooltip-format": "{capacity}% \u00b7 {status}"
+  },
+  "clock": {
+    "format": "{:%I:%M%p}",
+    "tooltip-format": "{:%A, %d %B}\n<tt>{calendar}</tt>",
+    "on-click": "~/.local/bin/islet notch calendar",
+    "interval": 10
+  },
+  "custom/panel": {
+    "format": " ",
+    "on-click": "~/.config/hypr/controls",
+    "tooltip-format": "Control Center"
+  },
+  "modules-center": [
+    "custom/search",
+    "clock",
+    "custom/isle",
+    "custom/weather",
+    "custom/panel"
+  ],
+  "custom/layout": {
+    "format": " ",
+    "on-click": "~/.config/hypr/atlas",
+    "tooltip-format": "Overview"
+  },
+  "custom/search": {
+    "format": " ",
+    "on-click": "~/.config/hypr/ui search",
+    "tooltip-format": "Search"
+  },
+  "custom/isle": {
+    "format": " ",
+    "on-click": "~/.local/bin/islet notch",
+    "tooltip-format": "Islet"
+  },
+  "custom/bell": {
+    "format": " ",
+    "on-click": "makoctl restore",
+    "tooltip-format": "Last notification"
+  },
+  "custom/clip": {
+    "format": " ",
+    "on-click": "~/.config/hypr/clips",
+    "tooltip-format": "Clipboard"
+  },
+  "custom/box": {
+    "format": " ",
+    "on-click": "wofi --show drun",
+    "tooltip-format": "Applications"
+  },
+  "custom/weather": {
+    "format": "{}",
+    "on-click": "~/.config/hypr/controls",
+    "tooltip-format": "Ulaanbaatar",
+    "exec": "~/.config/waybar/hyprcus-weather",
+    "interval": 1800
+  },
+  "custom/style": {
+    "format": "\u25d0",
+    "tooltip-format": "Hyprcus  \u00b7  Super + U",
+    "on-click": "~/.local/bin/hyprcus"
+  }
+}

@@ -1,0 +1,123 @@
+#!/usr/bin/python3
+import os,json,sys,subprocess as sp,colorsys,gi
+from pathlib import Path
+gi.require_version('Gtk','3.0')
+from gi.repository import Gtk,Gdk,GdkPixbuf,GLib
+root=Path(__file__).resolve().parent
+home=Path.home()
+cfg=home/'.config'
+h=cfg/'hypr'
+state=home/'.local/state/hyprcus'
+state.mkdir(parents=True,exist_ok=True)
+prefs=state/'choice.json'
+pics=home/'Pictures/Hyprland-MGyi'
+walls=[pics/'skull-left.svg',pics/'avatar.jpg',Path('/usr/share/backgrounds/mizuno-as-Big_Dipper.jpg')]
+themes={'Silver':('#cccccc','#bcbcbc','#242426','#29292b'),'Ink':('#131416','#27282c','#ecece8','#d6d2c9'),'Sage':('#16201e','#263732','#e3ece5','#a7d4b5'),'Iris':('#1b1925','#332e46','#ede6fb','#c8afff'),'Auto':None}
+def pix(p,w,t):
+ return GdkPixbuf.Pixbuf.new_from_file_at_scale(str(p),w,t,False)
+def palette(name,p):
+ if name!='Auto':return themes[name]
+ im=pix(p,48,32);data=im.get_pixels();n=im.get_n_channels()
+ from collections import Counter
+ buckets=Counter()
+ for i in range(0,len(data)-2,n):
+  hue,s,v=colorsys.rgb_to_hsv(*(k/255 for k in data[i:i+3]))
+  if v>.14 and s>.12:buckets[round(hue*24)]+=s*v
+ if not buckets:return themes['Ink']
+ hue=buckets.most_common(1)[0][0]/24
+ def col(s,v):return '#'+''.join('%02x'%round(255*c) for c in colorsys.hsv_to_rgb(hue,s,v))
+ return col(.38,.15),col(.35,.24),col(.07,.98),col(.42,.97)
+def saved():
+ if prefs.exists():return json.loads(prefs.read_text())
+ return ['Silver',str(walls[0])]
+def apply(name,p):
+ bg,tile,fg,accent=palette(name,p)
+ dst=cfg/'waybar'
+ for src in (root/'bar').glob('*.svg'):
+  (dst/('hc-'+src.name)).write_text(src.read_text().replace('#252529',fg))
+ css=(root/'bar/wings.css').read_text().replace('url("','url("hc-')
+ for a,b in zip(['#cccccc','#bcbcbc','#242426','#29292b','#797979','#a6a6a6'],[bg,tile,fg,accent,fg,('#a6a6a6' if name=='Silver' else '#666670')]):css=css.replace(a,b)
+ (dst/'wings.css').write_text(css)
+ (h/'hyprcus.conf').write_text('general:col.active_border = rgb('+accent[1:]+')\n')
+ for f in ['hypr/panel.css','wofi/style.css','foot/foot.ini','mako/config']:
+  src=state/'base'/f
+  if not src.exists():continue
+  text=src.read_text()
+  if name!='Silver':
+   for old,new in [('101011',bg[1:]),('111111',bg[1:]),('232325',tile[1:]),('242424',tile[1:]),('3b3b3b',tile[1:]),('efece4',accent[1:]),('f1eee6',accent[1:]),('101010',bg[1:]),('efeee9',fg[1:]),('474950',accent[1:])]:text=text.replace(old,new)
+  (cfg/f).write_text(text)
+ prefs.write_text(json.dumps([name,str(p)]))
+ sp.run(['hyprctl','keyword','general:col.active_border','rgb('+accent[1:]+')'],stdout=sp.DEVNULL)
+ sp.run(['makoctl','reload'])
+ sp.run(['pkill','-USR2','-u',str(os.getuid()),'-x','waybar'])
+def select(name,p):
+ pix(p,16,9)
+ if p in walls: key=['wide','original','stars'][walls.index(p)]
+ else:
+  key='custom'
+  (state/'path').write_text(str(p))
+ sp.run([h/'wallpaper',key],check=True,env=dict(os.environ,HYPRCUS_APPLY='1'))
+ apply(name,p)
+if __name__=='__main__' and len(sys.argv)>1:
+ name,path=saved()
+ if sys.argv[1]=='--refresh':
+  apply(name,walls[['wide','original','stars'].index(sys.argv[2])])
+ elif sys.argv[1]=='--apply':select(sys.argv[2],Path(sys.argv[3]))
+ elif sys.argv[1]=='--init':apply(name,Path(path))
+ else:sys.exit(2)
+ sys.exit()
+name,path=saved();p=Path(path) if Path(path).is_file() else walls[0]
+win=Gtk.Window(title='Hyprcus')
+win.set_resizable(False)
+win.connect('destroy',Gtk.main_quit)
+win.connect('key-press-event',lambda w,e: w.close() if e.keyval==Gdk.KEY_Escape else False)
+style=Gtk.CssProvider()
+Gtk.StyleContext.add_provider_for_screen(win.get_screen(),style,800)
+box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=14,margin=22)
+win.add(box)
+def row():
+ r=Gtk.Box(spacing=8);box.add(r);return r
+def title(r,t):
+ l=Gtk.Label(label=t,xalign=0,hexpand=True);r.add(l);return l
+def btn(r,t,fn):
+ b=Gtk.Button(label=t);b.connect('clicked',fn);r.add(b);return b
+head=row();title(head,'Hyprcus').set_name('logo');btn(head,'Browse…',lambda *_:browse())
+stage=Gtk.Overlay();box.add(stage)
+preview=Gtk.Image();stage.add(preview)
+strip=Gtk.Label(label='  ▰  ▪  ▪                                   12:45 PM                                   ◐   ◉  ',name='strip',valign=Gtk.Align.START)
+stage.add_overlay(strip)
+r=row();title(r,'Appearance')
+choices={}
+def refresh():
+ bg,tile,fg,accent=palette(name,p)
+ preview.set_from_pixbuf(pix(p,608,342))
+ style.load_from_data(('''window {background:#121214;} * {font:14px "Inter Variable";color:#efefef;} #logo {font-size:23px;font-weight:700;} button {background:#28282c;border:1px solid #39393f;border-radius:10px;padding:8px 12px;box-shadow:none;text-shadow:none;} button:hover {background:#424249;} #strip {font:12px "JetBrains Mono";padding:5px;background:'''+bg+';color:'+fg+';} #picked,#apply {background:'+fg+';color:'+bg+';} #picked label,#apply label {color:'+bg+';}').encode())
+ for k,b in choices.items():
+  b.set_name('picked' if k==name else 'option')
+  b.set_label(('✓ ' if k==name else '')+k)
+ caption.set_text(p.stem[:40])
+def choose(k):
+ global name
+ name=k;refresh()
+for k in themes:choices[k]=btn(r,k,lambda _,v=k:choose(v))
+def pick(f):
+ global p
+ pix(f,16,9);p=f;refresh()
+def browse():
+ d=Gtk.FileChooserDialog(title='Choose wallpaper',parent=win,action=Gtk.FileChooserAction.OPEN)
+ d.add_buttons('Cancel',0,'Select',1)
+ filt=Gtk.FileFilter();filt.add_pixbuf_formats();d.add_filter(filt)
+ if d.run()==1:
+  try:pick(Path(d.get_filename()))
+  except GLib.Error:caption.set_text("Could not read image")
+ d.destroy()
+r=row()
+for f in walls+list(sorted(Path('/usr/share/backgrounds').glob('*.jpg')))[:3]:
+ if not f.exists():continue
+ b=btn(r,'',lambda _,v=f:pick(v));b.set_image(Gtk.Image.new_from_pixbuf(pix(f,72,44)));b.set_always_show_image(True)
+r=row();caption=title(r,'')
+def commit(*_):
+ try:select(name,p);win.close()
+ except Exception as e:caption.set_text(str(e)[:55])
+btn(r,'Cancel',lambda *_:win.close());btn(r,'Apply',commit).set_name('apply')
+refresh();win.show_all();Gtk.main()
