@@ -23,7 +23,7 @@ ShellRoot {
     readonly property bool canScrub: !!player?.canSeek && !!player?.lengthSupported && player.length>0
     readonly property bool islandMode: ["glass","monochrome","cyberpunk"].includes(style)
     readonly property bool square: ["void","retro","cyberpunk","productivity"].includes(style)
-    readonly property string feature: ({zen:"Focus",nordic:"Calendar",productivity:"Windows",retro:"Start",cyberpunk:"System",monochrome:"Desktops",glass:"Launch",void:""})[style]
+    readonly property string feature: ({plain:"",zen:"Focus",nordic:"Calendar",productivity:"Windows",retro:"Start",cyberpunk:"System",monochrome:"Desktops",glass:"Launch",void:""})[style]
     readonly property string page:feature.toLowerCase()
     readonly property var windows:ToplevelManager.toplevels.values
     property int remaining:1500

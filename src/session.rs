@@ -193,7 +193,7 @@ pub fn switch(
         if config.is_file() {
             fs::copy(config, p.join("baseline.conf"))?;
         }
-        let img = model::wall(&t);
+        let img = model::wall(&t)?;
         if t["wallpaper"] == "" {
             fs::copy(img, p.join("wall.png"))?;
         } else {

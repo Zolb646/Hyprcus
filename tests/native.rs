@@ -19,16 +19,22 @@ fn cli(dir: &std::path::Path, args: &[&str], success: bool) -> String {
 fn round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path();
+    assert_eq!(cli(p, &["catalog"], true).trim(), "[]");
+    for op in ["next", "random"] {
+        cli(p, &[op], false);
+    }
+    cli(p, &["create", "base"], true);
+    cli(p, &["create", "base"], false);
     cli(
         p,
-        &["edit", "glass", "--set", "rounding=18", "--save-as", "mine"],
+        &["edit", "base", "--set", "rounding=18", "--save-as", "mine"],
         true,
     );
     cli(p, &["export", "mine", "copy"], true);
     cli(p, &["import", "copy"], true);
     cli(p, &["import", "copy"], false);
     let rows: serde_json::Value = serde_json::from_str(&cli(p, &["catalog"], true)).unwrap();
-    assert_eq!(rows.as_array().unwrap().len(), 10);
+    assert_eq!(rows.as_array().unwrap().len(), 3);
     assert_eq!(
         rows.as_array()
             .unwrap()
@@ -42,6 +48,7 @@ fn round_trip() {
 fn bad_input() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path();
+    cli(p, &["create", "base"], true);
     for pair in [
         "layout=tile\nexec = bad",
         "alpha=2",
@@ -54,7 +61,7 @@ fn bad_input() {
     ] {
         cli(
             p,
-            &["edit", "void", "--set", pair, "--save-as", "bad"],
+            &["edit", "base", "--set", pair, "--save-as", "bad"],
             false,
         );
     }
@@ -72,27 +79,30 @@ fn bad_input() {
 fn schedule() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path();
+    for key in ["base", "day"] {
+        cli(p, &["create", key], true);
+    }
     cli(
         p,
         &[
             "schedule",
             "--day",
-            "zen",
+            "day",
             "--night",
-            "void",
+            "base",
             "--workspace",
-            "3=glass",
+            "3=base",
         ],
         true,
     );
     assert!(
         fs::read_to_string(p.join("data/schedule.json"))
             .unwrap()
-            .contains("glass")
+            .contains("base")
     );
     cli(
         p,
-        &["schedule", "--day", "missing", "--night", "void"],
+        &["schedule", "--day", "missing", "--night", "base"],
         false,
     );
 }

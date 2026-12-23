@@ -6,7 +6,11 @@ $bin reset
 baseline=$(hyprctl getoption decoration:rounding)
 bindings=$(hyprctl -j binds)
 $bin doctor
-for key in glass retro cyberpunk productivity zen monochrome void nordic; do
+a=fixture-a-$$
+b=fixture-b-$$
+$bin create "$a"
+$bin edit "$a" --set edge=left --save-as "$b"
+for key in "$a" "$b"; do
   $bin apply "$key"
   [[ $($bin current) == "$key" ]]
   dir=$(jq -r '.stack[-1]' "$HYTHEME_HOME/session.json")
@@ -28,19 +32,19 @@ for key in glass retro cyberpunk productivity zen monochrome void nordic; do
   [[ "$(hyprctl -j binds)" == "$bindings" ]]
   grep -q 'hyprcus-.*-bar, pid: [0-9]' <<<"$(hyprctl layers)"
 done
-$bin apply glass --set rounding=31
+$bin apply "$a" --set rounding=31
 grep -q 'int: 31' <<<"$(hyprctl getoption decoration:rounding)"
-$bin preview void --live 1
-[[ $($bin current) == glass ]]
+$bin preview "$b" --live 1
+[[ $($bin current) == "$a" ]]
 fake=$(mktemp -d "$XDG_RUNTIME_DIR/failure.XXXXXX")
 mkdir -p "$fake/.local/bin"
 printf '#!/bin/sh\nexit 1\n' > "$fake/.local/bin/qs"
 chmod +x "$fake/.local/bin/qs"
-if HOME="$fake" "$bin" apply retro; then exit 1; fi
+if HOME="$fake" "$bin" apply "$b"; then exit 1; fi
 grep -q 'int: 31' <<<"$(hyprctl getoption decoration:rounding)"
-[[ $($bin current) == glass ]]
+[[ $($bin current) == "$a" ]]
 $bin rollback
-[[ $($bin current) == nordic ]]
+[[ $($bin current) == "$b" ]]
 $bin reset
 [[ $(hyprctl getoption decoration:rounding) == "$baseline" ]]
 echo "Live tests passed"

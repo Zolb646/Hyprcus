@@ -35,7 +35,7 @@ FloatingWindow {
         edits[k]=v
     }
     function run(args) {
-        if(job.running || !theme) return
+        if(job.running || (!theme && !["create","import","reset"].includes(args[0]))) return
         if(["apply","preview","edit"].includes(args[0]))
             for(const k in edits) args.push("--set",k+"="+JSON.stringify(edits[k]))
         status=args[0]==="preview"?"Live preview   ·   Restoring in 10 seconds…":"Working…"
@@ -47,7 +47,8 @@ FloatingWindow {
             if(!text) return
             win.rows=JSON.parse(text)
             const i=win.rows.findIndex(row=>row.key===win.current)
-            win.select(i>=0?i:Math.max(0,win.rows.findIndex(row=>row.key==="glass")))
+            win.select(i>=0?i:0)
+            if(!win.rows.length)win.status="Create a theme or import a package."
             const initial=JSON.parse(Quickshell.env("HC_EDIT")||"null")
             if(initial && !catalog.loaded) {win.theme=initial; win.edits=Object.assign({},initial)}
             catalog.loaded=true
@@ -64,7 +65,7 @@ FloatingWindow {
             if(op==="apply")win.current=command[2]
             if(op==="reset")win.current="default"
             if(op==="rollback")readCurrent.running=true
-            if(op==="edit"||op==="import"){catalog.running=true;saveName.text=""}
+            if(op==="create"||op==="edit"||op==="import"){catalog.running=true;saveName.text=""}
             win.status=op==="preview"?"Preview finished":"Completed   ·   "+op
         }
     }
@@ -110,10 +111,22 @@ FloatingWindow {
         HoverHandler {id:hover;cursorShape:Qt.PointingHandCursor}
         Behavior on color { ColorAnimation {duration:140} }
     }
-    Shortcut {sequence:"Ctrl+Return";onActivated:win.run(["apply",win.rows[win.index].key])}
-    Shortcut {sequence:"Ctrl+P";onActivated:win.run(["preview",win.rows[win.index].key,"--live","10"])}
-    Shortcut {sequence:"Ctrl+Z";onActivated:win.run(["rollback"])}
+    Shortcut {enabled:!!win.theme;sequence:"Ctrl+Return";onActivated:win.run(["apply",win.rows[win.index].key])}
+    Shortcut {enabled:!!win.theme;sequence:"Ctrl+P";onActivated:win.run(["preview",win.rows[win.index].key,"--live","10"])}
+    Shortcut {enabled:!!win.theme;sequence:"Ctrl+Z";onActivated:win.run(["rollback"])}
+    ColumnLayout {
+        anchors.centerIn:parent
+        visible:catalog.loaded && !win.rows.length
+        spacing:18
+        Copy {text:"New collection";font.pixelSize:32;font.weight:600}
+        Copy {text:win.status;color:win.muted;Layout.maximumWidth:440}
+        RowLayout {
+            Action {caption:"Create theme";primary:true;onFired:saveDialog.open()}
+            Action {caption:"Import folder…";onFired:chooser.choose("import",["--file-selection","--directory"])}
+        }
+    }
     RowLayout {
+        visible:!!win.theme
         anchors.fill:parent;spacing:0
         Rectangle {
             color:"#0a0b0f";Layout.fillHeight:true;Layout.preferredWidth:win.width<850?150:225
@@ -264,7 +277,7 @@ FloatingWindow {
         ColumnLayout {
             Copy {text:"New preset ID"}
             TextField {id:saveName;placeholderText:"my-theme";selectByMouse:true}
-            Action {caption:"Save preset";primary:true;onFired:{win.run(["edit",win.rows[win.index].key,"--save-as",saveName.text]);saveDialog.close()}}
+            Action {caption:"Save preset";primary:true;onFired:{win.run(!win.theme?["create",saveName.text]:["edit",win.rows[win.index].key,"--save-as",saveName.text]);saveDialog.close()}}
         }
     }
 }

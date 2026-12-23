@@ -59,6 +59,9 @@ enum Action {
         args: Vec<String>,
     },
     Gallery,
+    Create {
+        name: String,
+    },
     List,
     Catalog,
     Palette(Options),
@@ -186,6 +189,7 @@ fn main() -> Result<()> {
                 .exec()
                 .into());
         }
+        Create { name } => save_as(name, model::blank())?,
         Gallery => return gallery(&active()?, V::Null),
         Sandbox => return sandbox(),
         Current => println!("{}", active()?),
@@ -202,7 +206,7 @@ fn main() -> Result<()> {
                     } else if sample.is_file() {
                         sample
                     } else {
-                        model::wall(&t)
+                        model::wall(&t)?
                     };
                     rows.push(json!({"key":k,"theme":t,"image":img}))
                 }
@@ -273,6 +277,10 @@ fn main() -> Result<()> {
         }
         Next | Random => {
             let mut keys = model::list()?;
+            ensure!(
+                !keys.is_empty(),
+                "No themes yet. Run hytheme create my-theme"
+            );
             let now = active()?;
             let i = if matches!(cmd, Next) {
                 keys.iter()
@@ -281,6 +289,7 @@ fn main() -> Result<()> {
                     .unwrap_or(0)
             } else {
                 keys.retain(|k| k != &now);
+                ensure!(!keys.is_empty(), "No other theme available");
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)?
                     .subsec_nanos() as usize
@@ -309,7 +318,7 @@ fn main() -> Result<()> {
             }
             model::validate(&t)?;
             if o.auto || matches!(cmd, Palette(_)) {
-                let rgb = image::open(model::wall(&t))?
+                let rgb = image::open(model::wall(&t)?)?
                     .resize_exact(1, 1, image::imageops::FilterType::Triangle)
                     .to_rgb8();
                 let [r, g, b] = rgb.get_pixel(0, 0).0;
@@ -339,7 +348,7 @@ fn main() -> Result<()> {
             }
             if matches!(cmd, Preview(_)) && o.live.is_none() {
                 let mut file = tempfile::Builder::new().suffix(".png").tempfile()?;
-                image::open(model::wall(&t))?.write_to(&mut file, image::ImageFormat::Png)?;
+                image::open(model::wall(&t)?)?.write_to(&mut file, image::ImageFormat::Png)?;
                 let p = if let Some(out) = &o.out {
                     file.persist_noclobber(out)?;
                     out.clone()

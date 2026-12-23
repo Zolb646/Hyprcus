@@ -2,7 +2,7 @@
 
 A Rust CLI and desktop appearance editor built with Quickshell and Qt 6 for Hyprland 0.53.x. Experimental. Switch layouts, controls, animations, palettes and wallpapers in one local transaction.
 
-![Appearance gallery running on nested Hyprland](previews/native-gallery.png)
+The collection starts empty. Choose **Create theme** to start from schema defaults or **Import folder** to load a local package. No preset is applied automatically.
 
 ## Try it
 
@@ -22,28 +22,11 @@ Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. U
 
 ## Applications
 
-Run `hytheme apps` with a native theme active, click the dock grid or select Launch in Glass. Type a name, navigate with arrows and press Enter. Escape or an outside click dismisses the launcher. The theme's launcher setting selects grid or list mode. The dock uses the configured pins and shows up to five additional running application icons for window activation.
+Run `hytheme apps` with a native theme active or click the dock grid. Type a name, navigate with arrows and press Enter. Escape or an outside click dismisses the launcher. The theme's launcher setting selects grid or list mode. The dock uses the configured pins and shows up to five additional running application icons for window activation.
 
-## Island and quick switching
+## Switching themes
 
-Click **◈ Themes** on a horizontal bar or **◈** on a compact rail. Select a thumbnail to apply immediately. The first eight entries also accept number keys. Use Undo to step back or Edit to open the full gallery. The island floats above windows without reserving additional space.
-
-![Quick theme picker](previews/island.png)
-
-Media controls appear only while a player reports active playback with a track title. A paused browser does not occupy the bar. Glass, Monochrome and Cyberpunk show a center capsule. Other presets expose a media button during playback. Hover or click to open the player. Pause hides the panel, so resume in your player or with a media key. The timeline requires a positive duration and support for seeking.
-
-![Media panel with simulated playback](previews/player.png)
-
-Each preset has a primary interaction. Switch presets from the diamond even when no media is playing. Click outside an overlay to dismiss it.
-
-## Eight starting points
-
-| | |
-|---|---|
-| ![Glass](previews/glass.png) **Glass** • launchpad and playback island | ![Void](previews/void.png) **Void** • black, sharp, instant |
-| ![Nordic](previews/nordic.png) **Nordic** • month calendar on the left rail | ![Zen](previews/zen.png) **Zen** • 5, 25 and 50 minute focus timer |
-| ![Cyberpunk](previews/cyberpunk.png) **Cyberpunk** • live memory meter and window count | ![Retro](previews/retro.png) **Retro** • Start menu and running task buttons |
-| ![Monochrome](previews/monochrome.png) **Monochrome** • numbered workspace overview | ![Productivity](previews/productivity.png) **Productivity** • window switcher on the right rail |
+Open Themes in the bar to switch between saved themes. Media controls appear during active playback.
 
 ## Dependencies and scope
 
@@ -54,26 +37,28 @@ Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Co
 ## Commands
 
 ```sh
+hytheme create studio
+hytheme duplicate studio evening
 hytheme list
 hytheme doctor
-hytheme validate glass
-hytheme preview nordic                     # print PNG path
-hytheme preview glass --live 10
-hytheme apply glass
+hytheme validate studio
+hytheme preview studio                     # print PNG path
+hytheme preview studio --live 10
+hytheme apply studio
 hytheme random
 hytheme next
 hytheme current
-hytheme edit void                          # open the editor
-hytheme duplicate glass ice
-hytheme edit zen --set rounding=8 --set gap=3 --save-as calm
+hytheme edit evening                          # open the editor
+hytheme duplicate studio ice
+hytheme edit studio --set rounding=8 --set gap=3 --save-as calm
 hytheme apply calm --wallpaper ~/Pictures/hills.jpg --auto --save-as hills
-hytheme apply productivity --eco
+hytheme apply studio --eco
 hytheme rollback
 hytheme reset
 hytheme export hills ./my-theme
 hytheme discover ./community
 hytheme import ./my-theme
-hytheme schedule --day nordic --night void --workspace 3=zen
+hytheme schedule --day studio --night evening --workspace 3=calm
 hytheme watch
 ```
 

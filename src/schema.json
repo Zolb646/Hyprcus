@@ -68,7 +68,7 @@
     "layout": "dwindle",
     "motion": "slide",
     "dock": "off",
-    "desktop": "clock",
+    "desktop": "none",
     "indicator": "dots",
     "panel": "left",
     "launcher": "grid",
@@ -77,7 +77,7 @@
     "transition": "slide",
     "osd": "top",
     "notification": "top-right",
-    "pattern": "void"
+    "pattern": "plain"
   },
   "choices": {
     "edge": [
@@ -146,6 +146,7 @@
       "bottom-left"
     ],
     "pattern": [
+      "plain",
       "void",
       "glass",
       "nordic",
