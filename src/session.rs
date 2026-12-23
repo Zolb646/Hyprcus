@@ -179,6 +179,9 @@ pub fn switch(
         let p = temp.path();
         fs::write(p.join("hypr.conf"), fragment)?;
         verify(&p.join("hypr.conf"))?;
+        for name in ["Launcher.qml", "Dock.qml"] {
+            fs::copy(root().join("qml").join(name), p.join(name))?;
+        }
         adapters::render(&t, p)?;
         fs::write(p.join("theme.json"), t.to_string())?;
         fs::write(p.join("id"), k)?;

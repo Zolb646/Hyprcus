@@ -22,9 +22,12 @@ fn data() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".local/share/hytheme"))
 }
-fn qs(path: &Path) -> Result<Command> {
+fn quickshell() -> Command {
     let local = home().join(".local/bin/qs");
-    let mut cmd = Command::new(if local.is_file() { local } else { "qs".into() });
+    Command::new(if local.is_file() { local } else { "qs".into() })
+}
+fn qs(path: &Path) -> Result<Command> {
+    let mut cmd = quickshell();
     cmd.arg("-p")
         .arg(path)
         .env("HC_BIN", env::current_exe()?)
@@ -39,6 +42,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Toggle the active shell’s searchable application launcher.
+    Apps,
     Watch,
     Schedule {
         #[arg(long)]
@@ -167,6 +172,20 @@ fn main() -> Result<()> {
             workspace,
         } => return schedule::save(day, night, workspace),
         Launch { app, args } => return adapters::launch(app, args),
+        Apps => {
+            let dir = session::current()?.context("Apply a theme first")?;
+            let pid = fs::read_to_string(dir.join("pid"))?.parse::<u32>()?;
+            ensure!(
+                fs::read(format!("/proc/{pid}/cmdline"))?
+                    .split(|b| *b == 0)
+                    .any(|a| a == dir.join("shell.qml").as_os_str().as_encoded_bytes()),
+                "Run hytheme resume first"
+            );
+            return Err(quickshell()
+                .args(["ipc", "--pid", &pid.to_string(), "call", "island", "apps"])
+                .exec()
+                .into());
+        }
         Gallery => return gallery(&active()?, V::Null),
         Sandbox => return sandbox(),
         Current => println!("{}", active()?),

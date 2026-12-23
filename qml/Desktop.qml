@@ -55,6 +55,12 @@ ShellRoot {
     property var choices:[]
     property int choice:0
     function show(page, hover=false){
+        if(page==="launch"||page==="apps"){
+            byHover=false
+            panel="apps"
+            Qt.callLater(()=>launcher.open())
+            return
+        }
         if(page==="media"&&!player)return
         byHover=hover
         panel=page
@@ -67,6 +73,7 @@ ShellRoot {
     }
     IpcHandler {
         target:"island"
+        function apps():void {if(root.panel==="apps")root.panel="";else root.show("apps")}
         function feature():void {root.show(root.page||"controls")}
         function themes():void {root.show("themes")}
         function media():void {root.show("media")}
@@ -85,7 +92,7 @@ ShellRoot {
         if(k==="island"||k==="media"){show("media");return}
         panel=""
         switch(k) {
-        case "apps": run([Quickshell.env("HC_BIN"),"launch","wofi"]); break
+        case "apps": show("apps"); break
         case "files": run(["xdg-open",Quickshell.env("HOME")]); break
         case "terminal": run([Quickshell.env("HC_BIN"),"launch","foot"]); break
         case "next": run([Quickshell.env("HC_BIN"),"next"]); break
@@ -148,8 +155,20 @@ ShellRoot {
                                 model:root.t.workspace_count
                                 Chip {
                                     required property int index
-                                    selected:Hyprland.focusedWorkspace?.id===index+1
-                                    label:root.t.indicator==="numbers"?String(index+1):root.t.indicator==="dots"?"•":"─"
+                                    readonly property bool current:Hyprland.focusedWorkspace?.id===index+1
+                                    readonly property bool numbers:root.t.indicator==="numbers"
+                                    selected:numbers&&current
+                                    implicitWidth:numbers?30:group.upright?32:24
+                                    label:numbers?String(index+1):""
+                                    Rectangle {
+                                        visible:!parent.numbers
+                                        anchors.centerIn:parent
+                                        width:parent.current?18:root.t.indicator==="lines"?11:6
+                                        height:root.t.indicator==="lines"?4:6
+                                        radius:height/2
+                                        color:parent.current?root.accent:Qt.alpha(root.fg,.42)
+                                        Behavior on width {NumberAnimation{duration:root.t.speed?140:0}}
+                                    }
                                     onClicked: Hyprland.dispatch("workspace "+(index+1))
                                 }
                             }
@@ -313,7 +332,15 @@ ShellRoot {
         anchors {bottom:root.t.dock==="bottom";left:root.t.dock==="left";right:root.t.dock==="right"}
         margins {bottom:10;left:10;right:10}
         implicitWidth:dock.width;implicitHeight:dock.height
-        Group {id:dock;parts:root.modules(root.t.pins);upright:root.t.dock!=="bottom"}
+        Dock {
+            id:dock
+            pins:root.modules(root.t.pins)
+            vertical:root.t.dock!=="bottom"
+            accent:root.tint
+            background:root.bg
+            animate:root.t.speed>0
+            onLaunch:key=>root.action(key)
+        }
     }
     component Caption: Text {
         color:"#f6f6fa";font.family:"Sans";font.pixelSize:14;elide:Text.ElideRight;textFormat:Text.PlainText
@@ -403,8 +430,19 @@ ShellRoot {
         anchors {top:true;bottom:true;left:true;right:true}
         onVisibleChanged:if(visible){readLight.running=true;card.forceActiveFocus();unfold.restart()}
         MouseArea {anchors.fill:parent;onClicked:root.panel=""}
+        Launcher {
+            id:launcher
+            onDismiss:root.panel=""
+            visible:root.panel==="apps"
+            anchors.centerIn:parent
+            compact:root.t.launcher==="list"
+            width:Math.min(parent.width-32, compact?520:684)
+            height:Math.min(parent.height-36,compact?519:511)
+            accent:root.tint
+        }
         Rectangle {
             id:card
+            visible:root.panel!=="apps"
             width:Math.min(494,parent.width-32)
             height:Math.min(parent.height-40,root.panel==="themes"?352:root.panel==="calendar"?384:root.panel==="media"?root.canScrub?198:156:root.panel===root.page?330:248)
             x:root.vertical?(root.t.edge==="left"?88:parent.width-width-88):root.style==="retro"?12:(parent.width-width)/2
@@ -506,10 +544,10 @@ ShellRoot {
                     }
                 }
                 GridLayout {
-                    anchors.fill:parent;visible:root.panel==="launch"||root.panel==="start"
-                    columns:root.style==="retro"?1:3
+                    anchors.fill:parent;visible:root.panel==="start"
+                    columns:1
                     Repeater {
-                        model:root.style==="retro"?["apps","files","terminal","appearance","next"]:["apps","files","terminal","appearance","controls","next"]
+                        model:["apps","files","terminal","appearance","next"]
                         Rectangle {
                             required property string modelData
                             Layout.fillWidth:true;Layout.fillHeight:true

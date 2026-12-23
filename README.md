@@ -20,6 +20,10 @@ The installer builds a release binary, links `~/.local/bin/hytheme` and register
 
 Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. Use the color buttons or choose an image, then Extract. Windows and Shell expose geometry and layout. Details accepts typed values and JSON lists. Save as creates an independent preset with a fresh lowercase ID. Ctrl+P tries the current edits for ten seconds. Ctrl+Enter applies them and Ctrl+Z rolls back a switch. Original reloads the selected preset. Reset removes the overlay and clears the undo stack.
 
+## Applications
+
+Run `hytheme apps` with a native theme active, click the dock grid or select Launch in Glass. Type a name, navigate with arrows and press Enter. Escape or an outside click dismisses the launcher. The theme's launcher setting selects grid or list mode. The dock uses the configured pins and shows up to five additional running application icons for window activation.
+
 ## Island and quick switching
 
 Click **◈ Themes** on a horizontal bar or **◈** on a compact rail. Select a thumbnail to apply immediately. The first eight entries also accept number keys. Use Undo to step back or Edit to open the full gallery. The island floats above windows without reserving additional space.
@@ -43,7 +47,7 @@ Each preset has a primary interaction. Switch presets from the diamond even when
 
 ## Dependencies and scope
 
-Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Controls, Wayland and Hyprland 0.53.x. Sandbox uses dbus-run-session. Zenity supplies the native file and color dialogs. The launcher and terminal tiles use Wofi and Foot. Install these separately using your distribution's packages. No Python interpreter is used in the native runtime. The old GTK implementation is available separately as `./hytheme-gtk` for migration. Reset it before applying a native theme.
+Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Controls, Wayland and Hyprland 0.53.x. Sandbox uses dbus-run-session. Zenity supplies the native file and color dialogs. The integrated launcher uses Quickshell DesktopEntries. The terminal shortcut uses Foot. Wofi remains an optional external adapter. Install these separately using your distribution's packages. No Python interpreter is used in the native runtime. The old GTK implementation is available separately as `./hytheme-gtk` for migration. Reset it before applying a native theme.
 
 - Check distribution availability. The tested host is Ubuntu with Hyprland 0.53.3. Arch and Fedora are untested. Other versions are gated for live changes. Current Lua configurations need a separate backend, see [research](docs/PLAN.md). Do not downgrade a working compositor to try this software.
 

@@ -13,6 +13,11 @@ for key in glass retro cyberpunk productivity zen monochrome void nordic; do
   pid=$(cat "$dir/pid")
   sleep 1.6
   before=$(hyprctl monitors | grep reserved)
+  $bin apps
+  sleep .3
+  grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
+  [[ $(hyprctl monitors | grep reserved) == "$before" ]]
+  $bin apps
   qs ipc --pid "$pid" call island feature
   sleep .3
   grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
