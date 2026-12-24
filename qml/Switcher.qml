@@ -84,6 +84,10 @@ Rectangle {
         RowLayout {
             Layout.fillWidth:true
             LabelText {text:view.walls?"Wallpapers":view.full?"Appearance":"Themes";font.pixelSize:view.full?32:21;font.weight:600;Layout.fillWidth:true}
+            Link {visible:view.full;label:"Chrome";onPicked:{
+                view.shell.run([view.shell.bin,"chrome"])
+                view.shell.panel=""
+            }}
             Link {label:view.walls?"Themes":"Wallpapers";onPicked:view.shell.show(view.walls?"themes":"walls")}
             Link {label:view.full||view.walls?"Customize":"Gallery";onPicked:{
                 if(view.full||view.walls){

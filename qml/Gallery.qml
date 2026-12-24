@@ -153,6 +153,10 @@ FloatingWindow {
                         TapHandler {onTapped:win.select(tile.index)}
                     }
                 }
+                Action {caption:"Chrome";Layout.fillWidth:true;onFired:{
+                    if(win.current==="default")win.status="Apply a theme before connecting Chrome."
+                    else Quickshell.execDetached([win.bin,"chrome"])
+                }}
                 Action {caption:"Import…";Layout.fillWidth:true;onFired:chooser.choose("import",["--file-selection","--directory"])}
                 Action {caption:"Reset";Layout.fillWidth:true;onFired:win.run(["reset"])}
             }

@@ -34,6 +34,16 @@ fn documents(t: &V) -> Result<Vec<(PathBuf, V)>> {
     ])
 }
 pub fn refresh(dir: Option<&Path>, register: bool) -> Result<()> {
+    write_profiles(dir, register, false)
+}
+
+pub fn chrome() -> Result<PathBuf> {
+    let dir = session::current()?.context("Apply a theme before connecting Chrome")?;
+    write_profiles(Some(&dir), true, true)?;
+    Ok(data().join("chrome"))
+}
+
+fn write_profiles(dir: Option<&Path>, register: bool, chrome_only: bool) -> Result<()> {
     let base = data().join("app-sync");
     if !register && !base.is_dir() {
         return Ok(());
@@ -48,19 +58,28 @@ pub fn refresh(dir: Option<&Path>, register: bool) -> Result<()> {
         None => model::blank(),
     };
     for (path, doc) in documents(&t)? {
+        if chrome_only && path != data().join("chrome/manifest.json") {
+            continue;
+        }
         let last = base.join(path.strip_prefix(home())?);
         fs::create_dir_all(last.parent().unwrap())?;
         let backup = last.with_extension("original");
         if !last.exists() && !register {
             continue;
         }
-        if path.is_symlink() {
+        if path.is_symlink() || path.parent().is_some_and(Path::is_symlink) {
+            ensure!(!chrome_only, "Chrome theme path is a symbolic link");
             continue;
         }
         if path.try_exists()? {
             let bytes = fs::read(&path)?;
             if last.exists() {
                 if bytes != fs::read(&last)? {
+                    ensure!(
+                        !chrome_only,
+                        "Chrome theme contains local changes. Kept {}",
+                        path.display()
+                    );
                     eprintln!("Keeping external changes to {}", path.display());
                     continue;
                 }

@@ -82,6 +82,12 @@ bind = SUPER ALT, N, exec, ~/.local/bin/hytheme notifications
 bind = SUPER CTRL, N, exec, ~/.local/bin/hytheme next
 ```
 
+### Chrome setup
+
+With a theme active, click **Chrome** in the gallery or the full-screen overview, or run `hytheme chrome`. Choose **Copy path & open Chrome**. In Chrome, enable **Developer mode** and click **Load unpacked**. In the folder picker press Ctrl+L, Ctrl+V and select the folder. Keep the helper open until you paste. The helper refreshes the active theme file on later switches. Chrome still requires manually reloading the folder. This changes browser colors, not website content.
+
+For scripts, `hytheme chrome --prepare` registers just the Chrome manifest and prints the directory without opening a window or touching the clipboard.
+
 ### Application adapters
 
 The integrated launcher routes Foot, Kitty and Ghostty desktop entries through generated profiles. Existing terminals keep their original colors.

@@ -47,6 +47,12 @@ enum Action {
     Apps,
     Switcher,
     Sync,
+    /// Set up the active theme in Google Chrome.
+    Chrome {
+        /// Prepare only the Chrome package and print its folder.
+        #[arg(long)]
+        prepare: bool,
+    },
     Notifications,
     Wallpapers,
     Pictures,
@@ -215,6 +221,30 @@ fn main() -> Result<()> {
                 }
             }
             println!("{}", json!(paths))
+        }
+        Chrome { prepare } => {
+            let folder = sync::chrome()?;
+            if *prepare {
+                println!("{}", folder.display());
+            } else {
+                let browser = [
+                    "google-chrome",
+                    "google-chrome-stable",
+                    "chromium",
+                    "chromium-browser",
+                ]
+                .into_iter()
+                .find(|name| {
+                    env::split_paths(&env::var_os("PATH").unwrap_or_default())
+                        .any(|d| d.join(name).is_file())
+                })
+                .unwrap_or("");
+                return Err(qs(&root().join("qml/Chrome.qml"))?
+                    .env("HC_FOLDER", folder)
+                    .env("HC_BROWSER", browser)
+                    .exec()
+                    .into());
+            }
         }
         Sync => {
             let dir = session::current()?.context("Apply a theme first")?;

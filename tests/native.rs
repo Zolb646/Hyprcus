@@ -195,3 +195,49 @@ fn managed_themes_keep_external_edits() {
             .contains("#654321")
     );
 }
+
+#[test]
+fn chrome_setup_only_registers_chrome() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let data = home.join(".local/share/hytheme");
+    let generation = data.join("gen-test");
+    fs::create_dir_all(&generation).unwrap();
+    fs::write(
+        data.join("session.json"),
+        serde_json::json!({"stack":[generation]}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        generation.join("theme.json"),
+        serde_json::json!({"palette":["#010203","#202020","#fefefe","#123456","#808080"]})
+            .to_string(),
+    )
+    .unwrap();
+    let prepare = || {
+        Command::new(env!("CARGO_BIN_EXE_hytheme"))
+            .args(["chrome", "--prepare"])
+            .env("HOME", home)
+            .env_remove("HYTHEME_HOME")
+            .output()
+            .unwrap()
+    };
+    let result = prepare();
+    assert!(result.status.success());
+    assert_eq!(
+        String::from_utf8(result.stdout).unwrap().trim(),
+        data.join("chrome").to_str().unwrap()
+    );
+    let file = data.join("chrome/manifest.json");
+    let manifest: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(
+        manifest["theme"]["colors"]["frame"],
+        serde_json::json!([1, 2, 3])
+    );
+    for folder in [".t3", ".config", ".vscode"] {
+        assert!(!home.join(folder).exists())
+    }
+    fs::write(&file, "local changes").unwrap();
+    assert!(!prepare().status.success());
+    assert_eq!(fs::read_to_string(file).unwrap(), "local changes");
+}
