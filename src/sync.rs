@@ -83,6 +83,111 @@ fn t3_colors(bg: Rgb, surface: Rgb, fg: Rgb, accent: Rgb, focus: Rgb) -> V {
     out.into()
 }
 
+// Pairs every key in a space-separated list with one of the shades T3 Code gets.
+fn roles(shades: &V, table: &[(&str, &str)]) -> serde_json::Map<String, V> {
+    table
+        .iter()
+        .flat_map(|(shade, keys)| {
+            keys.split(' ')
+                .map(|k| (k.to_string(), shades[*shade].clone()))
+        })
+        .collect()
+}
+
+// Code colors stay in the palette, moved toward the text until they are readable.
+fn code_color(c: Rgb, fg: Rgb, bg: Rgb) -> String {
+    let [r, g, b] = (0..=10)
+        .map(|n| -> Rgb {
+            std::array::from_fn(|i| {
+                (f32::from(c[i]) + (f32::from(fg[i]) - f32::from(c[i])) * n as f32 / 10.0).round()
+                    as u8
+            })
+        })
+        .find(|c| color::contrast(*c, bg) >= 4.5)
+        .unwrap_or(fg);
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+fn zed_style(shades: &V, keyword: &str, string: &str) -> V {
+    let mut style = roles(
+        shades,
+        &[
+            (
+                "canvas",
+                "background editor.background editor.gutter.background terminal.background tab.active_background toolbar.background",
+            ),
+            (
+                "sidebar",
+                "panel.background title_bar.background title_bar.inactive_background status_bar.background tab_bar.background tab.inactive_background",
+            ),
+            (
+                "surface",
+                "surface.background elevated_surface.background element.background editor.active_line.background editor.subheader.background ghost_element.hover",
+            ),
+            (
+                "accentSurface",
+                "element.hover element.active element.selected ghost_element.active ghost_element.selected",
+            ),
+            (
+                "border",
+                "border border.variant scrollbar.thumb.background editor.indent_guide panel.indent_guide",
+            ),
+            (
+                "text",
+                "text icon editor.foreground editor.active_line_number terminal.foreground",
+            ),
+            (
+                "textMuted",
+                "text.muted text.placeholder icon.muted editor.line_number",
+            ),
+            ("accent", "text.accent icon.accent"),
+            (
+                "focus",
+                "border.focused border.selected panel.focused_border",
+            ),
+        ],
+    );
+    let quiet = &shades["textMuted"];
+    let mut syntax = serde_json::Map::new();
+    for (value, names) in [
+        (json!(keyword), "keyword operator tag type constructor enum"),
+        (
+            json!(string),
+            "string string.special function number boolean constant attribute",
+        ),
+        (
+            quiet.clone(),
+            "comment comment.doc punctuation punctuation.bracket punctuation.delimiter",
+        ),
+        (shades["text"].clone(), "variable property"),
+    ] {
+        for name in names.split(' ') {
+            syntax.insert(name.into(), json!({"color":value}));
+        }
+    }
+    style.insert("syntax".into(), syntax.into());
+    style.into()
+}
+
+fn code_colors(shades: &V) -> V {
+    roles(
+        shades,
+        &[
+            ("canvas", "editor.background activityBar.background tab.activeBackground terminal.background panel.background"),
+            ("sidebar", "sideBar.background titleBar.activeBackground titleBar.inactiveBackground statusBar.background statusBar.noFolderBackground editorGroupHeader.tabsBackground tab.inactiveBackground"),
+            ("surface", "input.background dropdown.background editorWidget.background quickInput.background menu.background list.hoverBackground"),
+            ("accentSurface", "list.activeSelectionBackground list.inactiveSelectionBackground"),
+            ("border", "sideBar.border titleBar.border statusBar.border tab.border panel.border activityBar.border editorGroup.border"),
+            ("text", "foreground editor.foreground sideBar.foreground titleBar.activeForeground statusBar.foreground tab.activeForeground activityBar.foreground list.activeSelectionForeground list.inactiveSelectionForeground editorLineNumber.activeForeground terminal.foreground"),
+            ("textMuted", "descriptionForeground editorLineNumber.foreground tab.inactiveForeground titleBar.inactiveForeground activityBar.inactiveForeground input.placeholderForeground"),
+            ("accent", "button.background textLink.foreground editorCursor.foreground activityBarBadge.background badge.background"),
+            ("accentForeground", "button.foreground activityBarBadge.foreground badge.foreground"),
+            ("focus", "focusBorder"),
+        ],
+    )
+    .into()
+}
+
 fn documents(t: &V) -> Result<Vec<(PathBuf, V)>> {
     let p = t["palette"].as_array().context("Missing palette")?;
     let (bg, surface, fg, accent, focus) = (&p[0], &p[1], &p[2], &p[3], &p[4]);
@@ -90,6 +195,15 @@ fn documents(t: &V) -> Result<Vec<(PathBuf, V)>> {
         let n = u32::from_str_radix(v.as_str().context("color")?.trim_start_matches('#'), 16)?;
         Ok([(n >> 16) as u8, (n >> 8) as u8, n as u8])
     };
+    let shades = t3_colors(rgb(bg)?, rgb(surface)?, rgb(fg)?, rgb(accent)?, rgb(focus)?);
+    let keyword = code_color(rgb(accent)?, rgb(fg)?, rgb(bg)?);
+    let string = code_color(rgb(focus)?, rgb(fg)?, rgb(bg)?);
+    let quiet = &shades["textMuted"];
+    let tokens = json!([
+        {"scope":["comment","punctuation"],"settings":{"foreground":quiet}},
+        {"scope":["keyword","storage","entity.name.tag","entity.name.type","support.type"],"settings":{"foreground":keyword}},
+        {"scope":["string","constant","entity.name.function","support.function"],"settings":{"foreground":string}}
+    ]);
     let name = "Hyprcus Desktop";
     // Apps derive every color we do not send from this, so a light palette must say so.
     let light = color::is_light(rgb(bg)?, rgb(fg)?);
@@ -101,15 +215,15 @@ fn documents(t: &V) -> Result<Vec<(PathBuf, V)>> {
     Ok(vec![
         (
             home().join(".t3/userdata/themes/hyprcus-desktop.json"),
-            json!({"name":name,"appearance":appearance,"canvas":bg,"accent":accent,"colors":t3_colors(rgb(bg)?, rgb(surface)?, rgb(fg)?, rgb(accent)?, rgb(focus)?)}),
+            json!({"name":name,"appearance":appearance,"canvas":bg,"accent":accent,"colors":shades}),
         ),
         (
             home().join(".config/zed/themes/hyprcus-desktop.json"),
-            json!({"name":name,"author":"Hyprcus","themes":[{"name":name,"appearance":appearance,"style":{"background":bg,"surface.background":surface,"editor.background":bg,"text":fg,"text.accent":accent,"border.focused":focus,"terminal.background":bg,"terminal.foreground":fg}}]}),
+            json!({"name":name,"author":"Hyprcus","themes":[{"name":name,"appearance":appearance,"style":zed_style(&shades, &keyword, &string)}]}),
         ),
         (
             home().join(".vscode/extensions/hyprcus.desktop-1.0.0/themes/hyprcus.json"),
-            json!({"name":name,"type":appearance,"colors":{"editor.background":bg,"editor.foreground":fg,"sideBar.background":surface,"activityBar.background":bg,"statusBar.background":surface,"focusBorder":focus,"button.background":accent,"button.foreground":bg,"terminal.background":bg}}),
+            json!({"name":name,"type":appearance,"colors":code_colors(&shades),"tokenColors":tokens}),
         ),
         (
             home().join(".vscode/extensions/hyprcus.desktop-1.0.0/package.json"),
@@ -304,6 +418,19 @@ mod tests {
                 assert!(ratio >= 4.5, "{palette:?}: {text} on {on} is {ratio}");
             }
             assert_eq!(docs[1].1["themes"][0]["appearance"], appearance);
+            let zed = &docs[1].1["themes"][0]["style"];
+            for key in ["panel.background", "tab_bar.background", "text.muted"] {
+                assert!(zed[key].is_string(), "{key}");
+            }
+            for name in ["keyword", "string"] {
+                let hex = zed["syntax"][name]["color"].as_str().unwrap();
+                let n = u32::from_str_radix(&hex[1..], 16).unwrap();
+                let c = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+                assert!(
+                    color::contrast(c, role("canvas")) >= 4.5,
+                    "{palette:?}: {name}"
+                );
+            }
             assert_eq!(docs[2].1["type"], appearance);
             assert_eq!(docs[3].1["contributes"]["themes"][0]["uiTheme"], ui);
         }
