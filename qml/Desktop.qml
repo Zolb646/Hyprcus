@@ -56,6 +56,19 @@ ShellRoot {
     readonly property var sink: Pipewire.defaultAudioSink
     property string panel: ""
     function run(args) { Quickshell.execDetached(args) }
+    // Lives here, not in the picker: closing the picker must not kill a half-done switch.
+    readonly property bool applying: applyJob.running
+    property string applyError: ""
+    function apply(args) {
+        if(applyJob.running)return
+        applyError=""
+        applyJob.command=args
+        applyJob.running=true
+    }
+    Process {
+        id:applyJob
+        stderr:StdioCollector {onStreamFinished:if(text)root.applyError=text}
+    }
     readonly property color tint: look.accent
     function focusPanel(){Qt.callLater(()=>{
         if(notch)notchLoader.item?.open_()

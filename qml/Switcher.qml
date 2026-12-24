@@ -12,7 +12,7 @@ Rectangle {
     readonly property var look: embedded&&!walls&&selection?.theme?trial:home
     property var home: shell.look
     readonly property bool loading: request.running
-    readonly property bool busy: job.running
+    readonly property bool busy: shell.applying
     property Look trial: Look {theme:view.shell.look.island(view.selection?.theme??view.shell.t)}
     readonly property var wanted: [strip.wantedWidth,strip.wantedHeight]
     readonly property bool walls: shell.panel==="walls"
@@ -54,7 +54,7 @@ Rectangle {
         shell.panel=""
     }
     function apply(){
-        if(!selection || job.running)return
+        if(!selection || busy)return
         let args=[shell.bin,"apply",walls?current:selection.key]
         if(walls){
             const settings=Object.assign({},shell.t)
@@ -63,8 +63,8 @@ Rectangle {
             for(const k in settings)args.push("--set",k+"="+JSON.stringify(settings[k]))
             args.push("--wallpaper",selection.image,"--set","color_mode="+mode)
         }
-        job.command=args
-        job.running=true
+        error=""
+        shell.apply(args)
     }
     Process {
         id:request
@@ -81,9 +81,9 @@ Rectangle {
         }}
         stderr:StdioCollector {onStreamFinished:if(text)view.error=text}
     }
-    Process {
-        id:job
-        stderr:StdioCollector {onStreamFinished:if(text)view.error=text}
+    Connections {
+        target:view.shell
+        function onApplyErrorChanged(){if(view.shell.applyError)view.error=view.shell.applyError}
     }
     Filmstrip {id:strip;anchors.fill:parent;view:view;visible:view.embedded}
     MouseArea {anchors.fill:parent;visible:!view.embedded;onClicked:query.forceActiveFocus()}
@@ -175,7 +175,7 @@ Rectangle {
                 model:view.walls?["original","automatic","custom"]:[]
                 Link {required property string modelData;label:({original:"Theme colors",automatic:"From wallpaper",custom:"Keep current"})[modelData];active:view.mode===modelData;onPicked:view.mode=modelData}
             }
-            LabelText {Layout.fillWidth:true;color:view.error?view.look.accent:view.look.muted;text:view.error||(job.running?"Applying…":view.walls?"":"↑ ↓   Browse      Enter   Apply      Esc   Close");font.pixelSize:12}
+            LabelText {Layout.fillWidth:true;color:view.error?view.look.accent:view.look.muted;text:view.error||(view.busy?"Applying…":view.walls?"":"↑ ↓   Browse      Enter   Apply      Esc   Close");font.pixelSize:12}
             Link {visible:view.full;label:"Apply theme";active:true;onPicked:view.apply()}
         }
     }
