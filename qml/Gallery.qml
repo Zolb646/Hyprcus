@@ -461,7 +461,7 @@ FloatingWindow {
                     Column {
                         visible:win.more;width:parent.width;spacing:8
                         Repeater {
-                            model:win.more?["outer","shadow","active","inactive","angle","radius","alpha","workspace_count",...(win.notch?[]:["height","margin","island_size"])]:[]
+                            model:win.more?["outer","shadow","active","inactive","angle","radius","alpha",...(win.notch?[]:["workspace_count","height","margin","island_size"])]:[]
                             Range {required property string modelData;field:modelData;width:body.width}
                         }
                         Repeater {

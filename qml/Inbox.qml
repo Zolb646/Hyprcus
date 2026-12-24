@@ -6,7 +6,7 @@ Rectangle {
     id: inbox
     required property var shell
     property bool embedded:false
-    readonly property var look:shell.look
+    property var look:shell.look
     width:embedded?parent.width:Math.min(396,parent.width-24)
     height:embedded?parent.height:parent.height-28
     y:embedded?0:14

@@ -33,6 +33,18 @@ QtObject {
         const x=luminance(a),y=luminance(b)
         return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)
     }
+    // The island is always near black, like hardware. It keeps the theme's hue and accents.
+    function island(source) {
+        const p=source.palette.map(c=>Qt.color(c))
+        const [dark,pale]=luminance(p[0])<luminance(p[2]) ? [p[0],p[2]] : [p[2],p[0]]
+        const shade=(s,l)=>Qt.hsla(Math.max(0,dark.hslHue),Math.min(s,dark.hslSaturation),l,1)
+        const base=shade(.3,.03)
+        const lift=c=>{
+            for(let i=0;i<12&&contrast(c,base)<5;i++)c=Qt.tint(c,Qt.alpha(pale,.15))
+            return c
+        }
+        return Object.assign({},source,{palette:[base,shade(.2,.13),pale,lift(p[3]),lift(p[4])]})
+    }
     function extreme(c) { return contrast("white",c)>=contrast("black",c) ? "white" : "black" }
     function on(c) {
         const best=contrast(palette[0],c)>=contrast(palette[2],c) ? palette[0] : palette[2]

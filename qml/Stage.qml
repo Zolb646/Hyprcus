@@ -61,15 +61,11 @@ Item {
     Rectangle {
         id:cap
         visible:stage.notch;anchors.horizontalCenter:parent.horizontalCenter
-        width:2*Math.max(dots.width,cell.width)+clock.width+76;height:34
-        color:stage.look.luminance(stage.look.bg)<.2?Qt.darker(stage.look.bg,1.55):stage.look.bg
-        bottomLeftRadius:Math.min(16,stage.theme.radius);bottomRightRadius:bottomLeftRadius
-        Marks {id:dots;numbers:false;x:20;anchors.verticalCenter:parent.verticalCenter}
-        Label {id:clock;anchors.centerIn:parent;text:Qt.formatDateTime(stage.now,"HH:mm");font.pixelSize:14}
-        Rectangle {
-            id:cell;width:22;height:11;radius:3.5;color:stage.look.ink
-            anchors.right:parent.right;anchors.rightMargin:20;anchors.verticalCenter:parent.verticalCenter
-        }
+        readonly property Look look: Look {theme:stage.look.island(stage.theme)}
+        width:124;height:32
+        color:look.bg
+        bottomLeftRadius:stage.theme.radius<4?4:16;bottomRightRadius:bottomLeftRadius
+        Label {anchors.centerIn:parent;text:Qt.formatDateTime(stage.now,"HH:mm");font.pixelSize:14;color:cap.look.ink}
     }
     Ear {visible:stage.notch;fill:cap.color;anchors.right:cap.left}
     Ear {visible:stage.notch;fill:cap.color;anchors.left:cap.right;flip:true}

@@ -5,7 +5,7 @@ import QtQuick.Controls
 ColumnLayout {
     id: view
     required property var shell
-    readonly property var look: shell.look
+    property var look: shell.look
     spacing: 10
     component Level: Slider {
         id: level
@@ -49,6 +49,6 @@ ColumnLayout {
         visible:!!view.shell.player
         Layout.fillWidth:true;implicitHeight:player.implicitHeight+24
         radius:Math.min(18,view.look.round);color:view.look.raised
-        Player {id:player;anchors.fill:parent;anchors.margins:12;shell:view.shell}
+        Player {id:player;anchors.fill:parent;anchors.margins:12;shell:view.shell;look:view.look}
     }
 }

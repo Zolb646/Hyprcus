@@ -206,6 +206,7 @@ pub fn switch(
             "Player.qml",
             "Radios.qml",
             "Ear.qml",
+            "Meter.qml",
             "Photo.qml",
             "Filmstrip.qml",
         ] {

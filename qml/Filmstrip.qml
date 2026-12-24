@@ -22,8 +22,24 @@ Item {
     readonly property real wantedHeight: 20+tall+66+(view.walls?38:0)
     function open() { query.clear(); index=0; query.forceActiveFocus() }
     function step(n) { if(count)index=Math.max(0,Math.min(count-1,index+n)) }
+    property real travel: 0
+    function browse(wheel) {
+        travel+=wheel.angleDelta.y||wheel.angleDelta.x
+        if(Math.abs(travel)>=120){step(travel>0?-1:1);travel=0}
+    }
+    function swap() { view.shell.show(view.walls?"themes":"walls") }
     onCountChanged: index=Math.max(0,Math.min(index,count-1))
 
+    // The strip opens under a pointer that rests at the screen edge, above the pictures.
+    // Browsing, applying and swapping all work from there, without moving it.
+    MouseArea {
+        anchors.fill:parent;acceptedButtons:Qt.LeftButton|Qt.RightButton
+        onWheel:e=>strip.browse(e)
+        onClicked:e=>{
+            if(e.button===Qt.RightButton)strip.swap()
+            else if(e.y<film.y+film.height)strip.view.apply()
+        }
+    }
     Item {
         id: film
         x:20;y:20;width:parent.width-40;height:strip.tall;clip:true
@@ -57,21 +73,13 @@ Item {
                     Behavior on opacity {NumberAnimation {duration:strip.look.pace*.6}}
                 }
                 HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
-                TapHandler {onTapped:{if(frame.away)strip.index=frame.index;else strip.view.apply()}}
+                MouseArea {anchors.fill:parent;onClicked:{strip.index=frame.index;strip.view.apply()}}
             }
         }
         Text {
             anchors.centerIn:parent;visible:!strip.count
             text:strip.view.loading?"Loading…":"Nothing matches “"+query.text+"”"
             textFormat:Text.PlainText;color:strip.look.muted;font.family:strip.look.family;font.pixelSize:14
-        }
-        WheelHandler {
-            acceptedDevices:PointerDevice.Mouse|PointerDevice.TouchPad
-            property real travel:0
-            onWheel:e=>{
-                travel+=e.angleDelta.y||e.angleDelta.x
-                if(Math.abs(travel)>=120){strip.step(travel>0?-1:1);travel=0}
-            }
         }
     }
     component Link: Text {
@@ -81,7 +89,7 @@ Item {
         color:active||over.hovered?strip.look.accent:strip.look.muted
         font.family:strip.look.family;font.pixelSize:13;font.weight:500
         HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
-        TapHandler {onTapped:link.picked()}
+        MouseArea {anchors.fill:parent;onClicked:link.picked()}
     }
     RowLayout {
         x:24;y:film.y+film.height+8;width:parent.width-48;height:44;spacing:20
@@ -93,27 +101,35 @@ Item {
         TextField {
             id:query
             Layout.fillWidth:true;leftPadding:0;background:null
-            placeholderText:"Type to search";placeholderTextColor:Qt.alpha(strip.look.ink,.42)
+            placeholderText:"Scroll and click, or type";placeholderTextColor:Qt.alpha(strip.look.ink,.42)
             color:strip.look.accent;font.family:strip.look.family;font.pixelSize:13
             onTextChanged:strip.index=0
             Keys.onPressed:e=>{
                 if(e.key===Qt.Key_Escape)strip.view.shell.panel=""
                 else if(e.key===Qt.Key_Return||e.key===Qt.Key_Enter)strip.view.apply()
-                else if([Qt.Key_Left,Qt.Key_Up,Qt.Key_Backtab].includes(e.key))strip.step(-1)
-                else if([Qt.Key_Right,Qt.Key_Down,Qt.Key_Tab].includes(e.key))strip.step(1)
+                else if([Qt.Key_Tab,Qt.Key_Backtab].includes(e.key))strip.swap()
+                else if(strip.view.walls&&[Qt.Key_Up,Qt.Key_Down].includes(e.key))colors.step(e.key===Qt.Key_Up?-1:1)
+                else if([Qt.Key_Left,Qt.Key_Up].includes(e.key))strip.step(-1)
+                else if([Qt.Key_Right,Qt.Key_Down].includes(e.key))strip.step(1)
                 else return
                 e.accepted=true
             }
         }
-        Link {text:strip.view.walls?"Themes":"Wallpapers";onPicked:strip.view.shell.show(strip.view.walls?"themes":"walls")}
+        Link {text:strip.view.walls?"Themes":"Wallpapers";onPicked:strip.swap()}
         Link {text:"Customize";onPicked:strip.view.customize()}
         Link {visible:!strip.view.walls;text:"Chrome";onPicked:strip.view.chrome()}
     }
     Row {
+        id:colors
+        readonly property var modes: [["automatic","From wallpaper"],["original","From theme"],["custom","Keep current"]]
+        function step(n) {
+            const at=modes.findIndex(m=>m[0]===strip.view.mode)
+            strip.view.mode=modes[(at+n+modes.length)%modes.length][0]
+        }
         visible:strip.view.walls;x:24;y:film.y+film.height+56;spacing:20
         Text {text:"Colors";color:strip.look.ink;font.family:strip.look.family;font.pixelSize:13;font.weight:500}
         Repeater {
-            model:[["automatic","From wallpaper"],["original","From theme"],["custom","Keep current"]]
+            model:colors.modes
             Link {required property var modelData;text:modelData[1];active:strip.view.mode===modelData[0];onPicked:strip.view.mode=modelData[0]}
         }
     }

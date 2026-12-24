@@ -9,10 +9,11 @@ Rectangle {
     required property var shell
     property bool embedded: false
     // In the notch the panel wears the colors and font of the theme under the selection.
-    readonly property var look: embedded&&!walls&&selection?.theme?trial:shell.look
+    readonly property var look: embedded&&!walls&&selection?.theme?trial:home
+    property var home: shell.look
     readonly property bool loading: request.running
     readonly property bool busy: job.running
-    property Look trial: Look {theme:view.selection?.theme??view.shell.t}
+    property Look trial: Look {theme:view.shell.look.island(view.selection?.theme??view.shell.t)}
     readonly property var wanted: [strip.wantedWidth,strip.wantedHeight]
     readonly property bool walls: shell.panel==="walls"
     readonly property bool full: shell.panel==="overview"
@@ -43,6 +44,7 @@ Rectangle {
         request.command=[shell.bin,walls?"pictures":"catalog"]
         request.running=true
     }
+    function browse(wheel){strip.browse(wheel)}
     function customize(){
         shell.run([shell.bin,"edit",walls?current:(selection?.key??current)])
         shell.panel=""

@@ -7,7 +7,7 @@ ColumnLayout {
     id: view
     required property var shell
     property bool full: false
-    readonly property var look: shell.look
+    property var look: shell.look
     readonly property var player: shell.player
     property bool dragging: false
     spacing: 8
