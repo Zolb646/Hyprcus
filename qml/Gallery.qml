@@ -26,6 +26,7 @@ FloatingWindow {
     property string wanted: ""
     property bool switched: false
     property bool more: false
+    property int slot: -1
     readonly property var shown: theme??schema.default
     readonly property bool slim: width<900
     readonly property bool busy: job.running
@@ -35,7 +36,7 @@ FloatingWindow {
 
     function select(i) {
         if(i<0||i>=rows.length)return
-        index=i;theme=rows[i].theme;edits={};status=""
+        index=i;theme=rows[i].theme;edits={};status="";slot=-1
     }
     function setField(k,v) {
         const doc=Object.assign({},theme);doc[k]=v;theme=doc
@@ -57,7 +58,13 @@ FloatingWindow {
         extract.command=[bin,"palette",key,"--wallpaper",extract.image]
         extract.running=true
     }
+    function setColor(i,value) {
+        const palette=theme.palette.slice()
+        palette[i]=value
+        setField("color_mode","custom");setField("palette",palette)
+    }
     function colors(mode) {
+        slot=mode==="custom"?(slot<0?3:slot):-1
         if(mode==="automatic"){
             if(theme.wallpaper)sample()
             else pickWallpaper("wall")
@@ -116,8 +123,14 @@ FloatingWindow {
     Process {
         id:chooser
         property string mode
-        property int slot:0
-        function choose(m,args){if(running)return;mode=m;command=["zenity",...args];running=true}
+        // A portal would open the dialog from another process, which place could not find.
+        environment:({GDK_DEBUG:"no-portals"})
+        function choose(m,args){
+            if(!running){mode=m;command=["zenity",...args];running=true}
+            place.running=false
+            place.command=["sh","-c",place.script,"sh",String(processId)]
+            place.running=true
+        }
         stdout:StdioCollector {onStreamFinished:{
             const picked=text.trim()
             if(!picked)return
@@ -129,14 +142,19 @@ FloatingWindow {
             }
             if(chooser.mode==="import")win.run(["import",picked])
             if(chooser.mode==="export")win.run(["export",win.key,picked])
-            if(chooser.mode==="color"){
-                const rgb=picked.match(/[0-9]+/g)
-                if(!rgb||rgb.length<3)return
-                const palette=win.theme.palette.slice()
-                palette[chooser.slot]="#"+rgb.slice(0,3).map(n=>Number(n).toString(16).padStart(2,"0")).join("")
-                win.setField("color_mode","custom");win.setField("palette",palette)
-            }
         }}
+    }
+
+    // The dialog is a separate window that would tile behind this one, so float it on top.
+    Process {
+        id:place
+        readonly property string script:`for i in $(seq 200); do
+            kill -0 "$1" 2>/dev/null || exit 0
+            if [ "$(hyprctl dispatch setfloating "pid:$1")" = ok ]; then
+                exec hyprctl --batch "dispatch resizewindowpixel exact 900 620,pid:$1; dispatch focuswindow pid:$1; dispatch centerwindow; dispatch alterzorder top,pid:$1"
+            fi
+            sleep .05
+        done`
     }
 
     component Copy: Text {
@@ -204,6 +222,35 @@ FloatingWindow {
         handle:Rectangle {
             x:range.visualPosition*(range.width-width);y:range.height-6;width:10;height:10;radius:5
             color:win.look.accent;visible:range.hovered||range.pressed||range.activeFocus
+        }
+        HoverHandler {cursorShape:Qt.SizeHorCursor}
+    }
+    // One channel of the color being edited, drawn over the colors it leads to.
+    component Tone: Slider {
+        id:tone
+        required property string name
+        property var stops:[]
+        implicitHeight:44;padding:0;from:0;to:1
+        Accessible.name:name
+        background:Item {
+            Copy {y:4;text:tone.name}
+            Rectangle {
+                anchors.bottom:parent.bottom;anchors.bottomMargin:4;width:parent.width;height:10;radius:Math.min(5,win.shown.rounding)
+                gradient:Gradient {
+                    orientation:Gradient.Horizontal
+                    GradientStop {position:0;color:tone.stops[0]}
+                    GradientStop {position:1/6;color:tone.stops[1]}
+                    GradientStop {position:2/6;color:tone.stops[2]}
+                    GradientStop {position:3/6;color:tone.stops[3]}
+                    GradientStop {position:4/6;color:tone.stops[4]}
+                    GradientStop {position:5/6;color:tone.stops[5]}
+                    GradientStop {position:1;color:tone.stops[6]}
+                }
+            }
+        }
+        handle:Rectangle {
+            x:tone.visualPosition*(tone.width-width);y:tone.height-18;width:8;height:18;radius:3
+            color:win.look.ink;border.color:tone.activeFocus?win.look.accent:win.look.bg;border.width:2
         }
         HoverHandler {cursorShape:Qt.SizeHorCursor}
     }
@@ -320,10 +367,10 @@ FloatingWindow {
                         required property int index
                         width:strip.width*(index===0?2:1)/6;height:strip.height
                         name:["Background","Surface","Text","Accent","Second accent"][index]+" color"
-                        onFired:{chooser.slot=index;chooser.choose("color",["--color-selection","--color="+modelData])}
+                        onFired:{win.slot=win.slot===index?-1:index;scroller.contentY=0}
                         Rectangle {anchors.fill:parent;color:swatch.modelData}
                         Copy {
-                            visible:swatch.hot;anchors.centerIn:parent;text:"\ue3c9";font.family:win.look.symbols;font.pixelSize:20
+                            visible:swatch.hot||win.slot===swatch.index;anchors.centerIn:parent;text:"\ue3c9";font.family:win.look.symbols;font.pixelSize:20
                             color:win.look.on(swatch.modelData)
                         }
                     }
@@ -340,6 +387,42 @@ FloatingWindow {
                 }
                 Column {
                     id:body;width:parent.width;spacing:8
+                    Column {
+                        id:mixer
+                        visible:win.slot>=0;width:parent.width;spacing:4
+                        // Kept here because grey and black forget their hue.
+                        property real h:0
+                        property real s:0
+                        property real l:0
+                        property string mine
+                        readonly property string live:win.slot>=0?win.shown.palette[win.slot]:""
+                        readonly property var steps:[0,1,2,3,4,5,6].map(n=>n/6)
+                        onLiveChanged:{
+                            hex.text=live
+                            if(!live||live===mine)return
+                            const c=Qt.color(live)
+                            if(c.hslHue>=0)h=c.hslHue
+                            s=c.hslSaturation;l=c.hslLightness
+                        }
+                        function mix(){mine=String(Qt.hsla(h,s,l,1));win.setColor(win.slot,mine)}
+                        RowLayout {
+                            width:parent.width;height:32
+                            Copy {text:["Background","Surface","Text","Accent","Second accent"][win.slot]??"";font.weight:600;Layout.fillWidth:true}
+                            TextInput {
+                                id:hex
+                                Accessible.name:"Hex color"
+                                color:acceptableInput?win.look.ink:win.look.muted;font.family:win.look.family;font.pixelSize:15
+                                selectByMouse:true;selectionColor:win.look.accent;selectedTextColor:win.look.onAccent;activeFocusOnTab:true
+                                validator:RegularExpressionValidator {regularExpression:/^#[0-9a-fA-F]{6}$/}
+                                onTextEdited:if(acceptableInput)win.setColor(win.slot,text.toLowerCase())
+                                HoverHandler {cursorShape:Qt.IBeamCursor}
+                            }
+                        }
+                        Tone {name:"Hue";width:parent.width;value:mixer.h;stops:mixer.steps.map(n=>Qt.hsla(n%1,1,.55,1));onMoved:{mixer.h=value;mixer.mix()}}
+                        Tone {name:"Saturation";width:parent.width;value:mixer.s;stops:mixer.steps.map(n=>Qt.hsla(mixer.h,n,mixer.l,1));onMoved:{mixer.s=value;mixer.mix()}}
+                        Tone {name:"Lightness";width:parent.width;value:mixer.l;stops:mixer.steps.map(n=>Qt.hsla(mixer.h,mixer.s,n,1));onMoved:{mixer.l=value;mixer.mix()}}
+                        Line {width:parent.width;name:"Done";onFired:win.slot=-1}
+                    }
                     Grid {
                         width:parent.width;columns:win.slim?2:1;columnSpacing:32;rowSpacing:8
                         readonly property real cell:win.slim?(width-columnSpacing)/2:width
@@ -371,7 +454,7 @@ FloatingWindow {
                         }
                     }
                     RowLayout {
-                        width:parent.width;spacing:20
+                        width:parent.width;spacing:12
                         Line {name:"Change wallpaper";onFired:win.pickWallpaper("wall")}
                         Line {name:win.more?"Fewer settings":"All settings";Layout.fillWidth:false;onFired:win.more=!win.more}
                     }
