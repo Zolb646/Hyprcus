@@ -62,9 +62,17 @@ fn to_rgb(mut x: Lch) -> [u8; 3] {
     }
 }
 
-fn contrast(a: [u8; 3], b: [u8; 3]) -> f32 {
-    let lum = |[r, g, b]: [u8; 3]| 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-    let (a, b) = (lum(a), lum(b));
+fn luminance([r, g, b]: [u8; 3]) -> f32 {
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/// Whether a palette puts dark text on a light background.
+pub fn is_light(bg: [u8; 3], text: [u8; 3]) -> bool {
+    luminance(bg) > luminance(text)
+}
+
+pub fn contrast(a: [u8; 3], b: [u8; 3]) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 

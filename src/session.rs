@@ -279,6 +279,9 @@ pub fn switch(
     if let Err(err) = sync::refresh(target.map(|p| p.as_path()), false) {
         eprintln!("App sync skipped: {err}")
     }
+    if let Err(err) = sync::chrome_color(target.map(|p| p.as_path())) {
+        eprintln!("Chrome color skipped: {err}")
+    }
     sync_panels();
     Ok(target.cloned())
 }

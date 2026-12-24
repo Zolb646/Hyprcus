@@ -1,31 +1,119 @@
 // Only files registered locally by the user can be refreshed. Theme packages
 // cannot choose a destination, command, extension or setting.
 use super::*;
+use std::process::Stdio;
+
+type Rgb = [u8; 3];
+
+// T3 Code invents every role it is not given from the accent, which clashes with the
+// wallpaper colors, so name them all. Status colors stay its own.
+fn t3_colors(bg: Rgb, surface: Rgb, fg: Rgb, accent: Rgb, focus: Rgb) -> V {
+    let mix = |a: Rgb, b: Rgb, n: f32| -> Rgb {
+        std::array::from_fn(|i| {
+            (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * n).round() as u8
+        })
+    };
+    let side = mix(bg, surface, 0.3);
+    let card = mix(bg, surface, 0.55);
+    let line = mix(surface, fg, 0.12);
+    // Quieter than the text, but still readable on the strongest surface.
+    let quiet = (0..=6)
+        .rev()
+        .map(|n| mix(fg, bg, n as f32 * 0.05))
+        .find(|c| color::contrast(*c, surface) >= 4.5)
+        .unwrap_or(fg);
+    let on = [bg, fg, [0; 3], [255; 3]]
+        .into_iter()
+        .find(|c| color::contrast(*c, accent) >= 4.5)
+        .unwrap_or(bg);
+    let mut out = serde_json::Map::new();
+    for (value, roles) in [
+        (bg, "canvas chrome toolbar terminalBackground"),
+        (side, "sidebar"),
+        (
+            card,
+            "surface surfaceRaised surfaceOverlay secondary muted codeBackground",
+        ),
+        (card, "toolbarControl sidebarControlSurface sidebarRowHover"),
+        (
+            surface,
+            "accentSurface messageSurface toolbarControlHover updateSurface",
+        ),
+        (
+            surface,
+            "sidebarRowActive sidebarRowSelected terminalSelection searchMatchBackground",
+        ),
+        (
+            line,
+            "border input toolbarBorder sidebarBorder terminalScrollbar",
+        ),
+        (
+            quiet,
+            "textMuted mutedForeground placeholder secondaryLabel iconMuted",
+        ),
+        (quiet, "sidebarMutedForeground terminalScrollbarHover"),
+        (
+            fg,
+            "text toolbarForeground toolbarControlForeground secondaryForeground",
+        ),
+        (
+            fg,
+            "accentSurfaceForeground messageForeground codeForeground updateForeground",
+        ),
+        (
+            fg,
+            "sidebarForeground terminalForeground searchMatchForeground",
+        ),
+        (
+            accent,
+            "accent messageAction update terminalCursor searchMatchActiveBackground",
+        ),
+        (
+            on,
+            "accentForeground messageActionForeground searchMatchActiveForeground",
+        ),
+        (mix(accent, fg, 0.15), "messageActionHover"),
+        (focus, "focus"),
+    ] {
+        let [r, g, b] = value;
+        for role in roles.split(' ') {
+            out.insert(role.into(), format!("#{r:02x}{g:02x}{b:02x}").into());
+        }
+    }
+    out.into()
+}
 
 fn documents(t: &V) -> Result<Vec<(PathBuf, V)>> {
     let p = t["palette"].as_array().context("Missing palette")?;
     let (bg, surface, fg, accent, focus) = (&p[0], &p[1], &p[2], &p[3], &p[4]);
-    let rgb = |v: &V| -> Result<V> {
+    let rgb = |v: &V| -> Result<[u8; 3]> {
         let n = u32::from_str_radix(v.as_str().context("color")?.trim_start_matches('#'), 16)?;
-        Ok(json!([n >> 16, n >> 8 & 255, n & 255]))
+        Ok([(n >> 16) as u8, (n >> 8) as u8, n as u8])
     };
     let name = "Hyprcus Desktop";
+    // Apps derive every color we do not send from this, so a light palette must say so.
+    let light = color::is_light(rgb(bg)?, rgb(fg)?);
+    let (appearance, ui) = if light {
+        ("light", "vs")
+    } else {
+        ("dark", "vs-dark")
+    };
     Ok(vec![
         (
             home().join(".t3/userdata/themes/hyprcus-desktop.json"),
-            json!({"name":name,"appearance":"dark","canvas":bg,"accent":accent,"colors":{"text":fg,"surface":surface,"focus":focus}}),
+            json!({"name":name,"appearance":appearance,"canvas":bg,"accent":accent,"colors":t3_colors(rgb(bg)?, rgb(surface)?, rgb(fg)?, rgb(accent)?, rgb(focus)?)}),
         ),
         (
             home().join(".config/zed/themes/hyprcus-desktop.json"),
-            json!({"name":name,"author":"Hyprcus","themes":[{"name":name,"appearance":"dark","style":{"background":bg,"surface.background":surface,"editor.background":bg,"text":fg,"text.accent":accent,"border.focused":focus,"terminal.background":bg,"terminal.foreground":fg}}]}),
+            json!({"name":name,"author":"Hyprcus","themes":[{"name":name,"appearance":appearance,"style":{"background":bg,"surface.background":surface,"editor.background":bg,"text":fg,"text.accent":accent,"border.focused":focus,"terminal.background":bg,"terminal.foreground":fg}}]}),
         ),
         (
             home().join(".vscode/extensions/hyprcus.desktop-1.0.0/themes/hyprcus.json"),
-            json!({"name":name,"type":"dark","colors":{"editor.background":bg,"editor.foreground":fg,"sideBar.background":surface,"activityBar.background":bg,"statusBar.background":surface,"focusBorder":focus,"button.background":accent,"button.foreground":bg,"terminal.background":bg}}),
+            json!({"name":name,"type":appearance,"colors":{"editor.background":bg,"editor.foreground":fg,"sideBar.background":surface,"activityBar.background":bg,"statusBar.background":surface,"focusBorder":focus,"button.background":accent,"button.foreground":bg,"terminal.background":bg}}),
         ),
         (
             home().join(".vscode/extensions/hyprcus.desktop-1.0.0/package.json"),
-            json!({"name":"desktop","publisher":"hyprcus","displayName":name,"version":"1.0.0","engines":{"vscode":"^1.75.0"},"categories":["Themes"],"contributes":{"themes":[{"label":name,"uiTheme":"vs-dark","path":"./themes/hyprcus.json"}]}}),
+            json!({"name":"desktop","publisher":"hyprcus","displayName":name,"version":"1.0.0","engines":{"vscode":"^1.75.0"},"categories":["Themes"],"contributes":{"themes":[{"label":name,"uiTheme":ui,"path":"./themes/hyprcus.json"}]}}),
         ),
         (
             data().join("chrome/manifest.json"),
@@ -35,6 +123,46 @@ fn documents(t: &V) -> Result<Vec<(PathBuf, V)>> {
 }
 pub fn refresh(dir: Option<&Path>, register: bool) -> Result<()> {
     write_profiles(dir, register, false)
+}
+
+// Recolors running Chrome windows when the user installed the root helper (see chrome-color).
+pub fn chrome_color(dir: Option<&Path>) -> Result<()> {
+    let helper = Path::new("/usr/local/libexec/hyprcus-chrome-color");
+    if data() != home().join(".local/share/hytheme") || !helper.is_file() {
+        return Ok(());
+    }
+    let color = match dir {
+        Some(path) => {
+            let t: V = serde_json::from_slice(&fs::read(path.join("theme.json"))?)?;
+            t["palette"][0].as_str().context("color")?.to_owned()
+        }
+        None => "off".into(),
+    };
+    let set = Command::new("sudo")
+        .arg("-n")
+        .arg(helper)
+        .arg(color)
+        .stdin(Stdio::null())
+        .output()?;
+    ensure!(
+        set.status.success(),
+        "{}",
+        String::from_utf8_lossy(&set.stderr).trim()
+    );
+    // Chrome reads policies at startup, so only a running one needs the nudge.
+    let running = Command::new("pgrep")
+        .args(["-x", "chrome"])
+        .stdout(Stdio::null())
+        .status()?;
+    if running.success() {
+        Command::new("google-chrome")
+            .args(["--refresh-platform-policy", "--no-startup-window"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+    }
+    Ok(())
 }
 
 pub fn chrome() -> Result<PathBuf> {
@@ -110,4 +238,74 @@ fn write_profiles(dir: Option<&Path>, register: bool, chrome_only: bool) -> Resu
         fs::write(last, bytes)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_themes_follow_palette_lightness() {
+        for (palette, appearance, ui) in [
+            (
+                ["#f1f5ec", "#d5e4de", "#18363c", "#1f6f78", "#8c5a2b"],
+                "light",
+                "vs",
+            ),
+            (
+                ["#090909", "#242222", "#eeeae4", "#ff6556", "#91847f"],
+                "dark",
+                "vs-dark",
+            ),
+            (
+                ["#0f1d33", "#23395a", "#f1e8d2", "#e3b778", "#7fb9b4"],
+                "dark",
+                "vs-dark",
+            ),
+            (
+                ["#15101c", "#352a40", "#f3eaf0", "#ffb38a", "#8fb4ff"],
+                "dark",
+                "vs-dark",
+            ),
+            (
+                ["#06262e", "#134650", "#dff0ee", "#f3cf7a", "#5fc0bd"],
+                "dark",
+                "vs-dark",
+            ),
+            (
+                ["#101a3a", "#24346a", "#f6eedb", "#f0684a", "#8fc3b5"],
+                "dark",
+                "vs-dark",
+            ),
+            (
+                ["#1a1512", "#3a2f29", "#f1e6dc", "#e0ad8c", "#b3bccb"],
+                "dark",
+                "vs-dark",
+            ),
+        ] {
+            let docs = documents(&json!({"palette":palette})).unwrap();
+            assert_eq!(docs[0].1["appearance"], appearance);
+            let role = |name: &str| -> Rgb {
+                let hex = docs[0].1["colors"][name].as_str().unwrap();
+                let n = u32::from_str_radix(&hex[1..], 16).unwrap();
+                [(n >> 16) as u8, (n >> 8) as u8, n as u8]
+            };
+            for (text, on) in [
+                ("text", "canvas"),
+                ("text", "surface"),
+                ("textMuted", "canvas"),
+                ("placeholder", "surface"),
+                ("sidebarForeground", "sidebar"),
+                ("sidebarMutedForeground", "sidebarRowSelected"),
+                ("messageForeground", "messageSurface"),
+                ("messageActionForeground", "messageAction"),
+            ] {
+                let ratio = color::contrast(role(text), role(on));
+                assert!(ratio >= 4.5, "{palette:?}: {text} on {on} is {ratio}");
+            }
+            assert_eq!(docs[1].1["themes"][0]["appearance"], appearance);
+            assert_eq!(docs[2].1["type"], appearance);
+            assert_eq!(docs[3].1["contributes"]["themes"][0]["uiTheme"], ui);
+        }
+    }
 }
