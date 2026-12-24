@@ -9,7 +9,15 @@ $bin doctor
 a=fixture-a-$$
 b=fixture-b-$$
 $bin create "$a"
-$bin edit "$a" --set edge=left --save-as "$b"
+$bin edit "$a" --set 'shell="classic"' --set edge=left --save-as "$b"
+# Notch themes keep one window and report the open panel; classic themes add a layer.
+panel_open() {
+  if [[ $(jq -r .shell "$dir/theme.json") == notch ]]; then
+    [[ -n $(qs ipc --pid "$pid" call island state) ]]
+  else
+    grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
+  fi
+}
 for key in stillwater "$a" "$b"; do
   $bin apply "$key"
   [[ $($bin current) == "$key" ]]
@@ -19,19 +27,19 @@ for key in stillwater "$a" "$b"; do
   before=$(hyprctl monitors | grep reserved)
   $bin apps
   sleep .3
-  grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
+  panel_open
   [[ $(hyprctl monitors | grep reserved) == "$before" ]]
   $bin apps
   for panel in switcher overview wallpapers notifications; do
     $bin "$panel"
     sleep .4
-    grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
+    panel_open
     [[ $(hyprctl monitors | grep reserved) == "$before" ]]
     qs ipc --pid "$pid" call island close
   done
   qs ipc --pid "$pid" call island feature
   sleep .3
-  grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
+  panel_open
   [[ $(hyprctl monitors | grep reserved) == "$before" ]]
   qs ipc --pid "$pid" call island close
   if grep -q "WARN scene:" "$dir/shell.log"; then cat "$dir/shell.log"; exit 1; fi

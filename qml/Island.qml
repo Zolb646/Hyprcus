@@ -12,7 +12,7 @@ PanelWindow {
     readonly property var t:shell.t
     readonly property bool media:!!player && t.island_content!=="levels"
     readonly property bool playing:!!player?.isPlaying
-    readonly property bool still:t.pattern==="stillwater"
+    readonly property var look:shell.look
     readonly property bool motion:t.speed>0&&t.island_motion!=="off"
     property bool expanded:false
     property bool peek:false
@@ -25,7 +25,7 @@ PanelWindow {
     readonly property bool side:["left","right"].includes(t.island)
     readonly property int span:level?254:detail?(expanded?382:332):playing?264:46
     readonly property int depth:detail?(expanded?157:77):46
-    visible:t.island!=="off"&&!shell.panel&&(media||!!level)
+    visible:!shell.notch&&t.island!=="off"&&!shell.panel&&(media||!!level)
     color:"transparent"
     exclusionMode:ExclusionMode.Ignore
     WlrLayershell.layer:WlrLayer.Overlay
@@ -61,7 +61,7 @@ PanelWindow {
         }
     }
     component Word:Text {
-        color:island.shell.fg;font.pixelSize:14;font.weight:600
+        color:island.look.ink;font.family:island.look.family;font.pixelSize:14;font.weight:600
         elide:Text.ElideRight;textFormat:Text.PlainText
     }
     component Button:Rectangle {
@@ -69,8 +69,8 @@ PanelWindow {
         required property string icon
         signal trigger()
         implicitWidth:34;implicitHeight:34;radius:17
-        color:over.hovered?island.shell.accent:"#22ffffff"
-        Word {anchors.centerIn:parent;font.family:"Material Symbols Rounded";font.pixelSize:21;text:btn.icon;color:over.hovered?"black":"white"}
+        color:over.hovered?island.look.accent:island.look.wash
+        Word {anchors.centerIn:parent;font.family:"Material Symbols Rounded";font.pixelSize:21;text:btn.icon;color:over.hovered?island.look.onAccent:island.look.ink}
         HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
         TapHandler {onTapped:btn.trigger()}
     }
@@ -87,8 +87,8 @@ PanelWindow {
         Rectangle {
             width:hit.width/island.factor;height:hit.height/island.factor
             scale:island.factor;transformOrigin:Item.TopLeft
-            radius:Math.min(height/2,island.still?28:17)
-            color:island.still?"#081b25":"#101012";border.color:Qt.alpha(island.shell.fg,.19)
+            radius:Math.min(height/2,island.look.round*1.25)
+            color:island.look.bg;border.color:island.look.line
             clip:true
             MouseArea {
                 anchors.fill:parent;acceptedButtons:Qt.LeftButton|Qt.RightButton|Qt.MiddleButton
@@ -101,8 +101,8 @@ PanelWindow {
             RowLayout {
                 anchors.fill:parent;anchors.margins:15;visible:!!island.level
                 Word {text:island.level;font.pixelSize:12}
-                Rectangle {Layout.fillWidth:true;height:5;radius:3;color:"#37ffffff"
-                    Rectangle {width:parent.width*Math.min(1,island.amount/100);height:5;radius:3;color:island.shell.accent}}
+                Rectangle {Layout.fillWidth:true;height:5;radius:3;color:island.look.raised
+                    Rectangle {width:parent.width*Math.min(1,island.amount/100);height:5;radius:3;color:island.look.accent}}
                 Word {text:island.amount+"%";font.pixelSize:12}
             }
             RowLayout {
@@ -111,21 +111,21 @@ PanelWindow {
                 Rectangle {
                     Layout.preferredHeight:island.detail?52:32;Layout.preferredWidth:height
                     color:island.shell.t.palette[1];radius:10
-                    Word {anchors.centerIn:parent;text:island.playing?"♫":"Ⅱ";color:island.shell.accent}
+                    Word {anchors.centerIn:parent;font.family:"Material Symbols Rounded";font.pixelSize:20;text:"\ue405";color:island.look.accent}
                     Image {anchors.fill:parent;sourceSize.width:128;source:island.player?.trackArtUrl??"";fillMode:Image.PreserveAspectCrop;asynchronous:true}
                 }
                 ColumnLayout {
                     visible:island.detail||island.playing
                     Layout.fillWidth:true;spacing:3
                     Word {Layout.fillWidth:true;text:island.shell.title}
-                    Word {Layout.fillWidth:true;visible:island.detail;text:island.player?.trackArtist??"";font.pixelSize:12;color:"#b7bec6"}
+                    Word {Layout.fillWidth:true;visible:island.detail;text:island.player?.trackArtist??"";font.pixelSize:12;color:island.look.muted}
                 }
                 Row {
                     visible:!island.detail&&island.playing;spacing:3
                     Repeater {model:4
                         Rectangle {
                             required property int index
-                            width:3;height:16;radius:2;color:island.shell.accent
+                            width:3;height:16;radius:2;color:island.look.accent
                             SequentialAnimation on scale {
                                 running:island.visible&&island.motion&&island.playing&&!island.detail;loops:Animation.Infinite
                                 NumberAnimation {to:.35;duration:180+index*45}
@@ -147,10 +147,10 @@ PanelWindow {
                         if(!pressed&&island.dragging&&enabled)island.player.position=value
                         island.dragging=pressed
                     }
-                    handle:Rectangle {x:seek.leftPadding+seek.visualPosition*(seek.availableWidth-width);y:(seek.height-height)/2;width:12;height:12;radius:6;color:island.shell.fg}
+                    handle:Rectangle {x:seek.leftPadding+seek.visualPosition*(seek.availableWidth-width);y:(seek.height-height)/2;width:12;height:12;radius:6;color:island.look.ink}
                     Timer {interval:500;running:seek.visible&&island.visible&&!seek.pressed;repeat:true;triggeredOnStart:true;onTriggered:seek.value=island.player?.position??0}
-                    background:Rectangle {x:seek.leftPadding;y:seek.height/2-2;width:seek.availableWidth;height:4;radius:2;color:"#45ffffff"
-                        Rectangle {height:4;radius:2;width:parent.width*seek.visualPosition;color:island.shell.accent}}
+                    background:Rectangle {x:seek.leftPadding;y:seek.height/2-2;width:seek.availableWidth;height:4;radius:2;color:island.look.raised
+                        Rectangle {height:4;radius:2;width:parent.width*seek.visualPosition;color:island.look.accent}}
                 }
                 RowLayout {
                     width:parent.width

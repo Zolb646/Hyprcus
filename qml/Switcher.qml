@@ -7,32 +7,49 @@ import Quickshell.Io
 Rectangle {
     id: view
     required property var shell
+    property bool embedded: false
+    // In the notch the panel wears the colors and font of the theme under the selection.
+    readonly property var look: embedded&&!walls&&selection?.theme?trial:shell.look
+    readonly property bool loading: request.running
+    readonly property bool busy: job.running
+    property Look trial: Look {theme:view.selection?.theme??view.shell.t}
+    readonly property var wanted: [strip.wantedWidth,strip.wantedHeight]
     readonly property bool walls: shell.panel==="walls"
     readonly property bool full: shell.panel==="overview"
     readonly property string current: Quickshell.env("HC_KEY")
     property var items: []
-    property var results: items.filter(x=>x.name.toLowerCase().includes(query.text.trim().toLowerCase()))
-    readonly property var selection: results[grid.currentIndex]
-    readonly property color tint: selection?.theme?.palette[3] ?? shell.tint
+    property var results: items.filter(x=>x.name.toLowerCase().includes((embedded?strip.text:query.text).trim().toLowerCase()))
+    readonly property var selection: results[embedded?strip.index:grid.currentIndex]
+    readonly property color tint: look.accent
     property string mode: shell.t.color_mode
     property string error: ""
-    color:full?"#fa0b0d11":"#fc101217"
-    radius:full?0:23
-    border.color:full?"transparent":"#34363e"
-    width:full?parent.width:Math.min(parent.width-24,walls?884:428)
-    height:full?parent.height:Math.min(parent.height-24,walls?326:193+Math.min(5,results.length)*62)
+    color:embedded?"transparent":look.bg
+    radius:full?0:look.round
+    border.width:full||embedded?0:1
+    border.color:look.line
+    width:embedded||full?parent.width:Math.min(parent.width-24,walls?884:428)
+    height:embedded||full?parent.height:Math.min(parent.height-24,walls?326:193+Math.min(5,results.length)*62)
     anchors.horizontalCenter:parent.horizontalCenter
     anchors.bottom:parent.bottom
-    anchors.bottomMargin:full?0:walls?32:Math.max(12,(parent.height-height)/2)
+    anchors.bottomMargin:full||embedded?0:walls?32:Math.max(12,(parent.height-height)/2)
     property bool pending:false
+    Component.onCompleted:if(embedded)Qt.callLater(open)
     function open(){
         if(request.running){pending=true;return}
-        query.clear()
+        if(embedded)strip.open()
+        else {query.clear();query.forceActiveFocus()}
         error=""
         items=[]
-        query.forceActiveFocus()
         request.command=[shell.bin,walls?"pictures":"catalog"]
         request.running=true
+    }
+    function customize(){
+        shell.run([shell.bin,"edit",walls?current:(selection?.key??current)])
+        shell.panel=""
+    }
+    function chrome(){
+        shell.run([shell.bin,"chrome"])
+        shell.panel=""
     }
     function apply(){
         if(!selection || job.running)return
@@ -53,9 +70,11 @@ Rectangle {
         stdout:StdioCollector {onStreamFinished:{
             if(!text||view.pending)return
             view.items=JSON.parse(text).map(x=>typeof x==="string"?
-                {image:x,name:x.split("/").pop(),key:x}:
+                {image:x,name:(x.match(/\/themes\/([^/]+)\/wallpaper\.[^/]+$/)?.[1]??x.split("/").pop()).replace(/\.[^.]+$/,"").replace(/[_-]+/g," "),key:x}:
                 Object.assign({},x,{name:x.theme.name}))
-            grid.currentIndex=Math.max(0,view.results.findIndex(x=>view.walls?x.image===view.shell.t.wallpaper:x.key===view.current))
+            const at=Math.max(0,view.results.findIndex(x=>view.walls?x.image===view.shell.t.wallpaper:x.key===view.current))
+            strip.index=at
+            grid.currentIndex=at
             grid.positionViewAtIndex(grid.currentIndex,GridView.Contain)
         }}
         stderr:StdioCollector {onStreamFinished:if(text)view.error=text}
@@ -64,43 +83,40 @@ Rectangle {
         id:job
         stderr:StdioCollector {onStreamFinished:if(text)view.error=text}
     }
-    MouseArea {anchors.fill:parent;onClicked:query.forceActiveFocus()}
+    Filmstrip {id:strip;anchors.fill:parent;view:view;visible:view.embedded}
+    MouseArea {anchors.fill:parent;visible:!view.embedded;onClicked:query.forceActiveFocus()}
     component LabelText: Text {
-        color:"#f3f4f9";font.pixelSize:14;elide:Text.ElideRight;textFormat:Text.PlainText
+        color:view.look.ink;font.family:view.look.family;font.pixelSize:14;elide:Text.ElideRight;textFormat:Text.PlainText
     }
     component Link: Rectangle {
         id:link
         required property string label
         property bool active:false
         signal picked()
-        implicitWidth:word.width+24;implicitHeight:34;radius:10
-        color:active?view.tint:over.hovered?"#383b44":"#20232b"
-        LabelText {id:word;anchors.centerIn:parent;text:link.label;font.pixelSize:13;font.weight:600;color:link.active?"#08090d":"#eceef5"}
+        implicitWidth:word.width+24;implicitHeight:34;radius:Math.min(10,view.look.round)
+        color:active?view.tint:over.hovered?view.look.raised:"transparent"
+        LabelText {id:word;anchors.centerIn:parent;text:link.label;font.pixelSize:13;font.weight:600;color:link.active?view.look.onAccent:over.hovered?view.look.ink:view.look.muted}
         HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
         TapHandler {onTapped:link.picked()}
     }
     ColumnLayout {
+        visible:!view.embedded
         anchors.fill:parent;anchors.margins:view.full?Math.max(30,view.width*.055):20;spacing:14
         RowLayout {
             Layout.fillWidth:true
             LabelText {text:view.walls?"Wallpapers":view.full?"Appearance":"Themes";font.pixelSize:view.full?32:21;font.weight:600;Layout.fillWidth:true}
-            Link {visible:view.full;label:"Chrome";onPicked:{
-                view.shell.run([view.shell.bin,"chrome"])
-                view.shell.panel=""
-            }}
+            Link {visible:view.full;label:"Chrome";onPicked:view.chrome()}
             Link {label:view.walls?"Themes":"Wallpapers";onPicked:view.shell.show(view.walls?"themes":"walls")}
             Link {label:view.full||view.walls?"Customize":"Gallery";onPicked:{
-                if(view.full||view.walls){
-                    view.shell.run([view.shell.bin,"edit",view.walls?view.current:(view.selection?.key??view.current)])
-                    view.shell.panel=""
-                }else view.shell.show("overview")
+                if(view.full||view.walls)view.customize()
+                else view.shell.show("overview")
             }}
         }
         TextField {
             id:query;Layout.fillWidth:true;Layout.preferredHeight:40
             placeholderText:view.walls?"Find a wallpaper…":"Find a theme…"
-            placeholderTextColor:"#989eaf";color:"white";leftPadding:14
-            background:Rectangle{color:"#1c1f27";radius:11}
+            placeholderTextColor:view.look.muted;color:view.look.ink;font.family:view.look.family;font.pixelSize:14;leftPadding:14
+            background:Rectangle{color:view.look.raised;radius:Math.min(11,view.look.round)}
             onTextChanged:grid.currentIndex=0
             Keys.onPressed:e=>{
                 if(e.key===Qt.Key_Escape){view.shell.panel="";e.accepted=true;return}
@@ -117,24 +133,23 @@ Rectangle {
             id:grid
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             readonly property int cols:view.full?Math.max(1,Math.min(3,Math.floor(width/420),view.results.length)):view.walls?Math.max(1,Math.floor(width/195)):1
-            model:view.results;cellWidth:Math.floor(width/cols)
+            model:view.embedded?[]:view.results;cellWidth:Math.floor(width/cols)
             cellHeight:view.full?Math.min(height,cellWidth*.5625+66):view.walls?134:62
             boundsBehavior:Flickable.StopAtBounds
-            LabelText {anchors.centerIn:parent;visible:!grid.count;text:request.running?"Loading…":"No matches";color:"#a3aab8"}
+            LabelText {anchors.centerIn:parent;visible:!grid.count;text:request.running?"Loading…":"No matches";color:view.look.muted}
             delegate:Rectangle {
                 id:tile
                 required property var modelData
                 required property int index
                 readonly property bool large:view.full||view.walls
-                width:grid.cellWidth-6;height:grid.cellHeight-6;radius:12
-                color:GridView.isCurrentItem?Qt.alpha(view.tint,.13):hover.hovered?"#232630":"#15181e"
-                border.color:GridView.isCurrentItem?view.tint:"transparent"
-                Image {
+                width:grid.cellWidth-6;height:grid.cellHeight-6;radius:Math.min(16,view.look.round)
+                color:GridView.isCurrentItem?view.look.raised:hover.hovered?view.look.wash:"transparent"
+                border.width:2;border.color:GridView.isCurrentItem?view.tint:"transparent"
+                Photo {
                     id:picture;x:7;y:7
                     width:tile.large?parent.width-14:74;height:tile.large?parent.height-(view.full?62:40):42
-                    source:"file://"+encodeURIComponent(tile.modelData.image).replace(/%2F/g,"/")
+                    bin:view.shell.bin;file:tile.modelData.image
                     sourceSize.width:view.full?1400:390
-                    asynchronous:true;fillMode:Image.PreserveAspectCrop
                 }
                 LabelText {
                     x:tile.large?13:96
@@ -144,9 +159,9 @@ Rectangle {
                 }
                 Row {
                     visible:!view.walls;spacing:4;anchors.right:parent.right;anchors.rightMargin:14
-                    y:view.full?parent.height-33:22
+                    y:tile.large?parent.height-33:22
                     Repeater {model:tile.modelData.theme?.palette??[]
-                        Rectangle{required property string modelData;width:12;height:12;radius:6;color:modelData;border.color:"#35ffffff"}}
+                        Rectangle{required property string modelData;width:12;height:12;radius:6;color:modelData;border.color:view.look.line}}
                 }
                 HoverHandler {id:hover;cursorShape:Qt.PointingHandCursor}
                 TapHandler {onTapped:{grid.currentIndex=tile.index;view.apply()}}
@@ -156,9 +171,9 @@ Rectangle {
             Layout.fillWidth:true
             Repeater {
                 model:view.walls?["original","automatic","custom"]:[]
-                Link {required property string modelData;label:modelData;active:view.mode===modelData;onPicked:view.mode=modelData}
+                Link {required property string modelData;label:({original:"Theme colors",automatic:"From wallpaper",custom:"Keep current"})[modelData];active:view.mode===modelData;onPicked:view.mode=modelData}
             }
-            LabelText {Layout.fillWidth:true;color:view.error?"#ff9181":"#a1a7b5";text:view.error||(job.running?"Applying…":view.walls?(view.mode==="custom"?"Keeps the current palette":""):"↑ ↓   Browse      Enter   Apply      Esc   Close");font.pixelSize:12}
+            LabelText {Layout.fillWidth:true;color:view.error?view.look.accent:view.look.muted;text:view.error||(job.running?"Applying…":view.walls?"":"↑ ↓   Browse      Enter   Apply      Esc   Close");font.pixelSize:12}
             Link {visible:view.full;label:"Apply theme";active:true;onPicked:view.apply()}
         }
     }

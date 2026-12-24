@@ -241,3 +241,48 @@ fn chrome_setup_only_registers_chrome() {
     assert!(!prepare().status.success());
     assert_eq!(fs::read_to_string(file).unwrap(), "local changes");
 }
+
+#[test]
+fn create_from_wallpaper() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let lake = concat!(env!("CARGO_MANIFEST_DIR"), "/themes/stillwater/lake.png");
+    cli(p, &["create", "shore", "--wallpaper", lake], true);
+    cli(p, &["create", "plain"], true);
+    cli(p, &["create", "lost", "--wallpaper", "none.png"], false);
+    let rows: serde_json::Value = serde_json::from_str(&cli(p, &["catalog"], true)).unwrap();
+    let theme = |key: &str| {
+        let rows = rows.as_array().unwrap();
+        rows.iter().find(|x| x["key"] == key).unwrap()["theme"].clone()
+    };
+    let shore = theme("shore");
+    assert_eq!(shore["shell"], "notch");
+    assert_eq!(shore["color_mode"], "automatic");
+    assert_ne!(shore["palette"], theme("plain")["palette"]);
+    assert!(std::path::Path::new(shore["wallpaper"].as_str().unwrap()).starts_with(p));
+    assert_eq!(theme("stillwater")["shell"], "classic");
+}
+
+#[test]
+fn interface_colors_come_from_the_theme() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
+    for file in fs::read_dir(dir).unwrap() {
+        let path = file.unwrap().path();
+        // Look holds the fallback palette; Backdrop paints wallpapers.
+        if ["Look.qml", "Backdrop.qml"]
+            .iter()
+            .any(|n| path.ends_with(n))
+        {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for part in text.split("\"#").skip(1) {
+            let digits = part.bytes().take_while(u8::is_ascii_hexdigit).count();
+            assert!(
+                digits < 3,
+                "{} has a fixed color: #{part:.8}",
+                path.display()
+            );
+        }
+    }
+}

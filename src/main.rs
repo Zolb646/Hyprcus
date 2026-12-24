@@ -1,4 +1,5 @@
 mod adapters;
+mod color;
 mod schedule;
 mod sync;
 use anyhow::{Context, Result, bail, ensure};
@@ -56,6 +57,11 @@ enum Action {
     Notifications,
     Wallpapers,
     Pictures,
+    /// Print a path Qt can display for this image.
+    #[command(hide = true)]
+    Picture {
+        image: PathBuf,
+    },
     Overview,
     Watch,
     Schedule {
@@ -74,6 +80,9 @@ enum Action {
     Gallery,
     Create {
         name: String,
+        /// Take the wallpaper and colors from this image.
+        #[arg(long)]
+        wallpaper: Option<PathBuf>,
     },
     List,
     Catalog,
@@ -188,6 +197,10 @@ fn main() -> Result<()> {
             workspace,
         } => return schedule::save(day, night, workspace),
         Launch { app, args } => return adapters::launch(app, args),
+        Picture { image } => {
+            println!("{}", model::displayable(image)?.display());
+            return Ok(());
+        }
         Pictures => {
             let mut paths = std::collections::BTreeSet::new();
             for key in model::list()? {
@@ -239,7 +252,9 @@ fn main() -> Result<()> {
                         .any(|d| d.join(name).is_file())
                 })
                 .unwrap_or("");
+                let dir = session::current()?.context("Apply a theme first")?;
                 return Err(qs(&root().join("qml/Chrome.qml"))?
+                    .env("HC_THEME", fs::read_to_string(dir.join("theme.json"))?)
                     .env("HC_FOLDER", folder)
                     .env("HC_BROWSER", browser)
                     .exec()
@@ -271,7 +286,18 @@ fn main() -> Result<()> {
                 .exec()
                 .into());
         }
-        Create { name } => save_as(name, model::blank())?,
+        Create { name, wallpaper } => {
+            let mut t = model::blank();
+            t["shell"] = json!("notch");
+            t["font"] = json!("Inter");
+            if let Some(w) = wallpaper {
+                t["wallpaper"] = json!(w.canonicalize()?);
+                t["color_mode"] = json!("automatic");
+                model::validate(&t)?;
+                t["palette"] = json!(color::palette(&image::open(w)?));
+            }
+            save_as(name, t)?
+        }
         Gallery => return gallery(&active()?, V::Null),
         Sandbox => return sandbox(),
         Current => println!("{}", active()?),
@@ -406,19 +432,7 @@ fn main() -> Result<()> {
                 || matches!(cmd, Palette(_))
                 || (t["color_mode"] == "automatic" && t["wallpaper"] != "")
             {
-                let rgb = image::open(model::wall(&t)?)?
-                    .resize_exact(1, 1, image::imageops::FilterType::Triangle)
-                    .to_rgb8();
-                let [r, g, b] = rgb.get_pixel(0, 0).0;
-                let shade =
-                    |n: u8, m: u8| format!("#{:02x}{:02x}{:02x}", r / n + m, g / n + m, b / n + m);
-                t["palette"] = json!([
-                    shade(6, 4),
-                    shade(4, 10),
-                    "#fafaff",
-                    shade(2, 125),
-                    format!("#{:02x}{:02x}{:02x}", b / 2 + 100, r / 2 + 100, g / 2 + 100)
-                ])
+                t["palette"] = json!(color::palette(&image::open(model::wall(&t)?)?))
             }
             if matches!(cmd, Palette(_)) {
                 println!("{}", t["palette"]);

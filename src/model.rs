@@ -241,8 +241,30 @@ pub fn wall(t: &V) -> Result<PathBuf> {
         }
         Ok(path)
     } else {
-        Ok(s.into())
+        displayable(Path::new(s))
     }
+}
+/// Qt reads WebP only with an optional plugin, so the shell gets a cached PNG.
+pub fn displayable(source: &Path) -> Result<PathBuf> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    if !source
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("webp"))
+    {
+        return Ok(source.into());
+    }
+    let meta = fs::metadata(source)?;
+    let mut hash = DefaultHasher::new();
+    (source, meta.len(), meta.modified()?).hash(&mut hash);
+    let dir = data().join("backgrounds");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("{:016x}.png", hash.finish()));
+    if !path.is_file() {
+        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+        image::open(source)?.write_to(&mut tmp, image::ImageFormat::Png)?;
+        tmp.persist(&path)?;
+    }
+    Ok(path)
 }
 pub fn fragment(t: &V) -> Result<String> {
     validate(t)?;

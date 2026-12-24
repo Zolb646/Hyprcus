@@ -35,10 +35,11 @@ See [the schema and defaults](../src/schema.json) for exact ranges. Unknown fiel
 
 | Key | Accepted values | Default |
 | --- | --- | --- |
+| shell | classic, notch | classic |
 | island | top, left, right, bottom, off | top |
 | island_size | 75–125 (integer percent) | 100 |
 | island_motion | spring, smooth, off | spring |
 | island_content | all, media, levels | all |
 | color_mode | original, automatic, custom | original |
 
-These fields are optional for v1 packages. The native shell owns one island per session. Keep this surface separate from a theme's persistent bar and avoid adding a second media button. The idle state is hidden.
+These fields are optional for v1 packages. The native shell owns one island per session. Keep this surface separate from a theme's persistent bar and avoid adding a second media button. The idle state is hidden. With shell set to notch, the notch replaces the bar, popups and island, so edge, margin, height, modules and the island fields have no effect.

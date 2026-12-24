@@ -20,7 +20,11 @@ The installer builds a release binary, links `~/.local/bin/hytheme` and register
 
 **Start with sandbox** if you use Waybar, Islet or another shell. It opens a nested compositor and a gallery with disposable theme storage. Close the nested window to exit. Export wanted presets before leaving. The nested session isolates appearance and IPC, but apps still have your user privileges and may access your home and hardware. Avoid lock, brightness and audio tests there. Use one session per data directory.
 
-Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. Use the color buttons or choose an image, then Automatic. Windows and Shell expose geometry and layout. Details accepts typed values and JSON lists. Save as creates an independent preset with a fresh lowercase ID. Ctrl+P tries the current edits for ten seconds. Ctrl+Enter applies them and Ctrl+Z rolls back a switch. Original reloads the selected preset. Reset removes the overlay and clears the undo stack.
+Run `hytheme gallery` for your actual session. The window is the preview: it shows the selected theme's wallpaper, bar and colors, and its panes use the theme's own gaps, corners and font. Pick a theme on the left, change it on the right. **New from wallpaper** makes a theme from one image and samples its colors. Colors come from the wallpaper, the original palette or your own swatches. **All settings** holds every other field, saving a copy, export, reset and Chrome. Ctrl+P tries the current edits for ten seconds, Ctrl+Enter applies them and Ctrl+Z undoes a switch.
+
+## Notch
+
+Themes made with `hytheme create` or **New from wallpaper** use one notch at the top center instead of a bar. It shows workspaces, time and battery, and grows into controls, apps, playback, themes, wallpapers and notifications. Click it for controls, right-click for themes, middle-click to toggle playback and scroll to change the volume. Escape or an outside click closes it. Existing themes keep their bar. Choose Notch, Top bar or Left rail in the gallery, or set `shell` to `notch` or `classic`.
 
 ## Applications
 
@@ -30,9 +34,9 @@ Run `hytheme apps` with a native theme active or click the dock grid. Type a nam
 
 With a theme active, run `hytheme switcher` for quick search or `hytheme overview` for a full-screen gallery. Use arrows and Enter to select, Escape to cancel, and Customize to edit the highlighted preset. The wallpaper changes with a circular reveal when switching presets and a diagonal wipe within a preset. Set speed to zero for instant changes.
 
-`hytheme wallpapers` searches theme images, Pictures, Pictures/Wallpapers, Wallpapers, the Hytheme data directory's wallpapers folder and /usr/share/backgrounds. Original uses the saved colors, Automatic samples the image, and Custom keeps the current palette. Edit individual swatches in the gallery. Use Save as for a reusable preset. Applying a wallpaper changes the session without rewriting the source theme.
+`hytheme wallpapers` searches theme images, Pictures, Pictures/Wallpapers, Wallpapers, the Hytheme data directory's wallpapers folder and /usr/share/backgrounds. From theme uses the saved colors, From wallpaper samples the image, and Keep current leaves the palette alone. Edit individual swatches in the gallery. Use Save as for a reusable preset. Applying a wallpaper changes the session without rewriting the source theme.
 
-Hover over active playback for transport buttons. Click the title to expand, middle-click to toggle playback, or right-click to switch themes. Paused playback keeps the artwork until the player closes. With no art, the pause symbol replaces it. The Shell tab in `hytheme gallery` controls placement, scale, motion and content. A volume change uses PipeWire. Brightness helpers can write `Brightness 65%` to `$XDG_RUNTIME_DIR/hyprcus-brightness`. The history drawer (`hytheme notifications`) reads Mako history using busctl and does not replace your notification daemon.
+Hover over active playback for transport buttons. Click the title to expand, middle-click to toggle playback, or right-click to switch themes. Paused playback keeps the artwork until the player closes. With no art, the pause symbol replaces it. All settings in `hytheme gallery` controls placement, scale, motion and content. A volume change uses PipeWire. Brightness helpers can write `Brightness 65%` to `$XDG_RUNTIME_DIR/hyprcus-brightness`. The history drawer (`hytheme notifications`) reads Mako history using busctl and does not replace your notification daemon.
 
 ## Dependencies and scope
 
@@ -44,6 +48,7 @@ Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Co
 
 ```sh
 hytheme create studio
+hytheme create hills --wallpaper ~/Pictures/hills.jpg
 hytheme duplicate studio evening
 hytheme list
 hytheme doctor

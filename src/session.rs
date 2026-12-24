@@ -200,6 +200,14 @@ pub fn switch(
             "Switcher.qml",
             "Backdrop.qml",
             "Inbox.qml",
+            "Look.qml",
+            "Notch.qml",
+            "Controls.qml",
+            "Player.qml",
+            "Radios.qml",
+            "Ear.qml",
+            "Photo.qml",
+            "Filmstrip.qml",
         ] {
             fs::copy(root().join("qml").join(name), p.join(name))?;
         }

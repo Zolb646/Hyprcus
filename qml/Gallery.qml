@@ -1,289 +1,530 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 
+// The app is its own preview: the window shows the selected theme, the panes are its tiles.
 FloatingWindow {
     id: win
     title: "Hyprcus"
     implicitWidth: 1240
     implicitHeight: 780
-    color: "#101115"
+    color: look.bg
     visible: true
     onClosed: Qt.quit()
     readonly property string bin: Quickshell.env("HC_BIN")
+    readonly property var schema: JSON.parse(schemaFile.text())
     property var rows: []
     property int index: 0
     property var theme: null
     property var edits: ({})
-    property string status: "Loading collection…"
+    property string status: ""
     property string current: Quickshell.env("HC_KEY")
-    property int tab: 0
-    property bool slim: width < 1100
-    readonly property color ink: "#efeff6"
-    readonly property color muted: "#a09fad"
-    readonly property color accent: theme ? theme.palette[3] : "#bfbcff"
-    readonly property color highlight: accent.hslLightness<.48 ? Qt.lighter(accent,2.8) : accent
+    property string wanted: ""
+    property bool switched: false
+    property bool more: false
+    readonly property var shown: theme??schema.default
+    readonly property bool slim: width<900
+    readonly property bool busy: job.running
+    readonly property string key: rows[index]?.key??""
+    readonly property bool notch: shown.shell==="notch"
+    readonly property Look look: Look {theme:win.shown}
+
     function select(i) {
-        if (i<0 || i>=rows.length) return
-        index=i; theme=rows[i].theme; edits={}
-        status=theme.description || theme.name
+        if(i<0||i>=rows.length)return
+        index=i;theme=rows[i].theme;edits={};status=""
     }
     function setField(k,v) {
-        const doc=Object.assign({},theme); doc[k]=v; theme=doc
+        const doc=Object.assign({},theme);doc[k]=v;theme=doc
         edits[k]=v
     }
     function run(args) {
-        if(job.running || (!theme && !["create","import","reset"].includes(args[0]))) return
+        if(job.running||(!theme&&!["create","import","reset"].includes(args[0])))return
         if(["apply","preview","edit"].includes(args[0]))
-            for(const k in edits) args.push("--set",k+"="+JSON.stringify(edits[k]))
-        status=args[0]==="preview"?"Live preview   ·   Restoring in 10 seconds…":"Working…"
-        job.command=[bin,...args]; job.running=true
+            for(const k in edits)args.push("--set",k+"="+JSON.stringify(edits[k]))
+        status=""
+        job.command=[bin,...args];job.running=true
     }
+    function apply() {run(["apply",key])}
+    function attempt() {run(["preview",key,"--live","10"])}
+    function sample() {
+        setField("color_mode","automatic")
+        extract.running=false
+        extract.image=theme.wallpaper
+        extract.command=[bin,"palette",key,"--wallpaper",extract.image]
+        extract.running=true
+    }
+    function colors(mode) {
+        if(mode==="automatic"){
+            if(theme.wallpaper)sample()
+            else pickWallpaper("wall")
+            return
+        }
+        setField("color_mode",mode)
+        if(mode==="original")setField("palette",rows[index].theme.palette)
+    }
+    function pickWallpaper(mode) {chooser.choose(mode,["--file-selection","--title=Choose a wallpaper","--file-filter=Images | *.png *.jpg *.jpeg *.webp"])}
+    function importFolder() {chooser.choose("import",["--file-selection","--directory","--title=Import a theme folder"])}
+    function slug(text) {return text.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^[^a-z]+|-+$/g,"").slice(0,48).replace(/-+$/,"")}
+    function title(k) {
+        return ({gap:"Gaps",rounding:"Corners",border:"Border",blur:"Blur",speed:"Speed",outer:"Screen edge",shadow:"Shadow",active:"Focused opacity",inactive:"Other opacity",angle:"Border angle",alpha:"Panel opacity",margin:"Bar margin",height:"Bar height",radius:"Panel corners",workspace_count:"Workspaces",island_size:"Island size",
+            edge:"Bar position",dock:"Dock",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
+            font:"Font",icons:"Icon theme",cursor:"Cursor theme",modules:"Bar modules",pins:"Dock pins",quick:"Quick controls",curve:"Animation curve",components:"App overrides"})[k]??k
+    }
+
+    FileView {id:schemaFile;path:Quickshell.env("HC_ROOT")+"/src/schema.json";blockLoading:true}
+    SystemClock {id:clock;precision:SystemClock.Minutes}
     Process {
-        id:catalog; command:[win.bin,"catalog"]; running:true
-        stdout: StdioCollector { onStreamFinished:{
-            if(!text) return
+        id:catalog;command:[win.bin,"catalog"];running:true
+        property bool loaded:false
+        stdout:StdioCollector {onStreamFinished:{
+            if(!text)return
             win.rows=JSON.parse(text)
-            const i=win.rows.findIndex(row=>row.key===win.current)
+            const pick=win.wanted||win.current
+            const i=win.rows.findIndex(row=>row.key===pick)
+            win.wanted=""
             win.select(i>=0?i:0)
-            if(!win.rows.length)win.status="Create a theme or import a package."
             const initial=JSON.parse(Quickshell.env("HC_EDIT")||"null")
-            if(initial && !catalog.loaded) {win.theme=initial; win.edits=Object.assign({},initial)}
+            if(initial&&!catalog.loaded){win.theme=initial;win.edits=Object.assign({},initial)}
             catalog.loaded=true
         }}
-        property bool loaded:false
-        stderr: StdioCollector {onStreamFinished:if(text)win.status=text}
+        stderr:StdioCollector {onStreamFinished:if(text)win.status=text.trim()}
     }
     Process {
         id:job
-        stderr: StdioCollector {id:failure}
-        onExited: (code,state)=>{
-            if(code!==0){win.status=failure.text||"Operation failed";return}
+        stderr:StdioCollector {id:failure}
+        onExited:(code,state)=>{
             const op=command[1]
-            if(op==="apply")win.current=command[2]
-            if(op==="reset")win.current="default"
-            if(op==="rollback")readCurrent.running=true
-            if(op==="create"||op==="edit"||op==="import"){catalog.running=true;saveName.text=""}
-            win.status=op==="preview"?"Preview finished":"Completed   ·   "+op
+            if(code!==0){win.wanted="";win.status=failure.text.trim()||"That did not work.";return}
+            if(op==="apply"){win.current=command[2];win.switched=true}
+            if(op==="reset"){win.current="default";win.switched=true}
+            if(op==="rollback"){win.switched=false;readCurrent.running=true}
+            if(["create","edit","import"].includes(op)){naming.close();catalog.running=true}
+            if(op==="export")win.status="Exported."
         }
     }
-    Process { id:readCurrent;command:[win.bin,"current"];stdout:StdioCollector{onStreamFinished:win.current=text.trim()} }
+    Process {id:readCurrent;command:[win.bin,"current"];stdout:StdioCollector {onStreamFinished:win.current=text.trim()}}
     Process {
         id:extract
         property string image
-        stdout:StdioCollector {onStreamFinished:if(text && win.theme.color_mode==="automatic" && extract.image===win.theme.wallpaper)win.setField("palette",JSON.parse(text))}
-        stderr:StdioCollector {onStreamFinished:if(text)win.status=text}
+        stdout:StdioCollector {onStreamFinished:if(text&&win.theme.color_mode==="automatic"&&extract.image===win.theme.wallpaper)win.setField("palette",JSON.parse(text))}
+        stderr:StdioCollector {onStreamFinished:if(text)win.status=text.trim()}
     }
     Process {
         id:chooser
         property string mode
-        function choose(m,args){mode=m;command=["zenity",...args];running=true}
-        stdout: StdioCollector {onStreamFinished:{
-            if(!text.trim())return
-            if(chooser.mode==="wall")win.setField("wallpaper",text.trim())
-            if(chooser.mode==="import")win.run(["import",text.trim()])
-            if(chooser.mode==="export")win.run(["export",win.rows[win.index].key,text.trim()])
+        property int slot:0
+        function choose(m,args){if(running)return;mode=m;command=["zenity",...args];running=true}
+        stdout:StdioCollector {onStreamFinished:{
+            const picked=text.trim()
+            if(!picked)return
+            if(chooser.mode==="new")naming.start(picked)
+            if(chooser.mode==="wall"){
+                const automatic=win.theme.color_mode==="automatic"||!win.theme.wallpaper
+                win.setField("wallpaper",picked)
+                if(automatic)win.sample()
+            }
+            if(chooser.mode==="import")win.run(["import",picked])
+            if(chooser.mode==="export")win.run(["export",win.key,picked])
             if(chooser.mode==="color"){
-                const rgb=text.match(/[0-9]+/g)
+                const rgb=picked.match(/[0-9]+/g)
                 if(!rgb||rgb.length<3)return
-                const colors=win.theme.palette.slice()
-                colors[chooser.slot]="#"+rgb.slice(0,3).map(n=>Number(n).toString(16).padStart(2,"0")).join("")
-                win.setField("color_mode","custom");win.setField("palette",colors)
+                const palette=win.theme.palette.slice()
+                palette[chooser.slot]="#"+rgb.slice(0,3).map(n=>Number(n).toString(16).padStart(2,"0")).join("")
+                win.setField("color_mode","custom");win.setField("palette",palette)
             }
         }}
-        property int slot:0
     }
+
     component Copy: Text {
-        color:win.ink; font.family:"Sans";font.pixelSize:14;elide:Text.ElideRight;textFormat:Text.PlainText
+        color:win.look.ink;font.family:win.look.family;font.pixelSize:15;elide:Text.ElideRight;textFormat:Text.PlainText
     }
-    component Action: Rectangle {
-        id:act
-        property string caption
-        property bool primary:false
+    // Anything clickable: reachable with Tab, fired by click, Enter or Space.
+    component Press: Item {
+        id:press
+        property string name
+        readonly property bool hot:over.hovered
         signal fired()
-        implicitHeight:40;implicitWidth:word.implicitWidth+30;radius:10
-        color:primary?win.highlight:hover.hovered?"#383845":"#23242d"
+        activeFocusOnTab:true
         opacity:enabled?1:.5
-        Copy {id:word; anchors.centerIn:parent; text:act.caption;color:act.primary?"#101115":win.ink;font.weight:600;font.pixelSize:13}
-        TapHandler {onTapped:act.fired()}
-        HoverHandler {id:hover;cursorShape:Qt.PointingHandCursor}
-        Behavior on color { ColorAnimation {duration:140} }
-    }
-    Shortcut {enabled:!!win.theme;sequence:"Ctrl+Return";onActivated:win.run(["apply",win.rows[win.index].key])}
-    Shortcut {enabled:!!win.theme;sequence:"Ctrl+P";onActivated:win.run(["preview",win.rows[win.index].key,"--live","10"])}
-    Shortcut {enabled:!!win.theme;sequence:"Ctrl+Z";onActivated:win.run(["rollback"])}
-    ColumnLayout {
-        anchors.centerIn:parent
-        visible:catalog.loaded && !win.rows.length
-        spacing:18
-        Copy {text:"New collection";font.pixelSize:32;font.weight:600}
-        Copy {text:win.status;color:win.muted;Layout.maximumWidth:440}
-        RowLayout {
-            Action {caption:"Create theme";primary:true;onFired:saveDialog.open()}
-            Action {caption:"Import folder…";onFired:chooser.choose("import",["--file-selection","--directory"])}
+        Accessible.role:Accessible.Button;Accessible.name:name
+        Keys.onReturnPressed:fired()
+        Keys.onSpacePressed:fired()
+        HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
+        TapHandler {onTapped:press.fired()}
+        Rectangle {
+            z:5;anchors.fill:parent;visible:press.activeFocus
+            color:"transparent";border.color:win.look.accent;border.width:2;radius:3
         }
     }
-    RowLayout {
-        visible:!!win.theme
-        anchors.fill:parent;spacing:0
-        Rectangle {
-            color:"#0a0b0f";Layout.fillHeight:true;Layout.preferredWidth:win.width<850?150:225
-            ColumnLayout {
-                anchors.fill:parent;anchors.margins:16;spacing:14
-                Copy {text:"◈  Hyprcus";font.pixelSize:win.width<850?18:24;font.bold:true;color:win.highlight;Layout.topMargin:12}
-                Copy {text:"COLLECTION";font.letterSpacing:2;font.pixelSize:10;color:win.muted;Layout.topMargin:18}
-                ListView {
-                    id:list;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:6;model:win.rows;currentIndex:win.index
-                    focus:true;Keys.onUpPressed:win.select(win.index-1);Keys.onDownPressed:win.select(win.index+1)
-                    delegate:Rectangle {
-                        id:tile
-                        required property var modelData
-                        required property int index
-                        width:list.width;height:60;radius:12
-                        color:win.index===index?Qt.alpha(win.highlight,.14):over.hovered?"#20222a":"transparent"
-                        RowLayout {
-                            anchors.fill:parent;anchors.margins:9;spacing:10
-                            Image {visible:win.width>=850;source:"file://"+tile.modelData.image;sourceSize.width:160;Layout.preferredWidth:67;Layout.preferredHeight:39;fillMode:Image.PreserveAspectCrop}
-                            Copy {text:tile.modelData.theme.name;Layout.fillWidth:true;font.pixelSize:13;font.weight:600}
-                            Rectangle {width:6;height:6;radius:3;color:win.highlight;visible:win.current===tile.modelData.key}
-                        }
-                        HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
-                        TapHandler {onTapped:win.select(tile.index)}
-                    }
-                }
-                Action {caption:"Chrome";Layout.fillWidth:true;onFired:{
-                    if(win.current==="default")win.status="Apply a theme before connecting Chrome."
-                    else Quickshell.execDetached([win.bin,"chrome"])
-                }}
-                Action {caption:"Import…";Layout.fillWidth:true;onFired:chooser.choose("import",["--file-selection","--directory"])}
-                Action {caption:"Reset";Layout.fillWidth:true;onFired:win.run(["reset"])}
+    component Line: Press {
+        id:line
+        property string hint
+        implicitHeight:36;implicitWidth:main_.implicitWidth+(hint?keys.implicitWidth+12:0);Layout.fillWidth:true
+        Copy {id:main_;anchors.verticalCenter:parent.verticalCenter;width:parent.width-keys.width;text:line.name;color:line.hot?win.look.accent:win.look.ink}
+        Copy {id:keys;anchors.verticalCenter:parent.verticalCenter;anchors.right:parent.right;text:line.hint;font.pixelSize:13;color:win.look.muted}
+    }
+    component Choice: Flow {
+        id:choice
+        property var options:[]
+        property string value
+        signal picked(string option)
+        spacing:18
+        Repeater {
+            model:choice.options
+            Press {
+                id:option
+                required property var modelData
+                readonly property bool on:choice.value===modelData[0]
+                name:modelData[1];width:word.implicitWidth;height:32
+                onFired:choice.picked(modelData[0])
+                Copy {id:word;y:4;text:option.name;color:option.on||option.hot?win.look.ink:win.look.muted}
+                Rectangle {anchors.bottom:parent.bottom;width:parent.width;height:2;color:win.look.accent;visible:option.on}
             }
         }
-        ColumnLayout {
-            Layout.fillWidth:true;Layout.fillHeight:true;Layout.margins:win.slim?16:32;spacing:17
-            RowLayout {
-                Copy {text:win.theme?.name??"Hyprcus";font.pixelSize:34;font.bold:true;Layout.fillWidth:true}
-                Action {caption:"Export…";onFired:chooser.choose("export",["--file-selection","--save"])}
-                Action {caption:"Save as…";onFired:saveDialog.open()}
+    }
+    component Range: Slider {
+        id:range
+        required property string field
+        readonly property var limits:field==="workspace_count"?[1,10]:win.schema.ranges[field]
+        implicitHeight:40;padding:0
+        from:limits[0];to:limits[1];stepSize:to===1?.01:1
+        value:win.shown[field]
+        onMoved:win.setField(field,Number(value.toFixed(2)))
+        Accessible.name:win.title(field)
+        background:Item {
+            Copy {anchors.verticalCenter:parent.verticalCenter;text:win.title(range.field)}
+            Copy {anchors.verticalCenter:parent.verticalCenter;anchors.right:parent.right;text:range.value.toFixed(range.to===1?2:0)}
+            Rectangle {anchors.bottom:parent.bottom;width:parent.width;height:2;color:win.look.line}
+            Rectangle {anchors.bottom:parent.bottom;width:range.visualPosition*parent.width;height:2;color:win.look.accent}
+        }
+        handle:Rectangle {
+            x:range.visualPosition*(range.width-width);y:range.height-6;width:10;height:10;radius:5
+            color:win.look.accent;visible:range.hovered||range.pressed||range.activeFocus
+        }
+        HoverHandler {cursorShape:Qt.SizeHorCursor}
+    }
+    component Pane: Item {
+        id:pane
+        property bool focused:false
+        default property alias content:sheet.data
+        RectangularShadow {anchors.fill:sheet;radius:sheet.radius;blur:win.shown.shadow;color:Qt.alpha("black",win.shown.shadow?.45:0)}
+        ClippingRectangle {
+            id:sheet;anchors.fill:parent
+            radius:Math.min(win.shown.rounding,height/2)
+            color:Qt.alpha(win.look.bg,Math.max(.92,pane.focused?win.shown.active:win.shown.inactive))
+            border.width:win.shown.border;border.color:pane.focused?win.look.accent:win.look.line
+        }
+    }
+
+    Shortcut {enabled:!!win.theme&&!naming.visible;sequences:["Ctrl+Return","Ctrl+Enter"];onActivated:win.apply()}
+    Shortcut {enabled:!!win.theme&&!naming.visible;sequence:"Ctrl+P";onActivated:win.attempt()}
+    Shortcut {enabled:!!win.theme&&!naming.visible;sequence:"Ctrl+Z";onActivated:win.run(["rollback"])}
+
+    Stage {
+        id:stage;anchors.fill:parent
+        look:win.look;theme:win.shown;now:clock.date;bin:win.bin
+        file:naming.visible&&naming.image?naming.image:win.theme?(win.theme.wallpaper||(win.rows[win.index]?.image??"")):""
+    }
+    Item {
+        id:area
+        readonly property int pad:Math.max(4,win.shown.outer)
+        anchors.fill:parent
+        anchors.leftMargin:stage.leftInset+pad;anchors.rightMargin:stage.rightInset+pad
+        anchors.topMargin:stage.topInset+pad;anchors.bottomMargin:stage.bottomInset+pad
+        visible:catalog.loaded&&!naming.visible
+
+        Pane {
+            id:themes
+            visible:win.rows.length>0
+            width:win.slim?parent.width:Math.min(250,parent.width)
+            height:win.slim?46:Math.min(area.height,list.contentHeight+extra.height+32)
+            anchors.left:parent.left
+            anchors.bottom:win.slim?settings.top:parent.bottom
+            anchors.bottomMargin:win.slim?Math.max(4,win.shown.gap):0
+            focused:list.activeFocus
+            ListView {
+                id:list
+                anchors.left:parent.left;anchors.top:parent.top;anchors.topMargin:win.slim?0:12
+                width:win.slim?parent.width-extra.width-40:parent.width
+                height:win.slim?parent.height:parent.height-extra.height-32
+                orientation:win.slim?ListView.Horizontal:ListView.Vertical
+                clip:true;focus:true;activeFocusOnTab:true;boundsBehavior:Flickable.StopAtBounds
+                model:win.rows;currentIndex:win.index
+                highlightMoveDuration:120
+                // Keep the selected theme in view when the list loads or changes shape.
+                function reveal() {if(currentIndex>=0)positionViewAtIndex(currentIndex,ListView.Contain)}
+                onCountChanged:Qt.callLater(reveal)
+                onWidthChanged:Qt.callLater(reveal)
+                onHeightChanged:Qt.callLater(reveal)
+                Keys.onUpPressed:win.select(win.index-1)
+                Keys.onDownPressed:win.select(win.index+1)
+                Keys.onLeftPressed:win.select(win.index-1)
+                Keys.onRightPressed:win.select(win.index+1)
+                delegate:Rectangle {
+                    id:row
+                    required property var modelData
+                    required property int index
+                    readonly property bool on:win.index===index
+                    width:win.slim?Math.min(240,label.implicitWidth+36):list.width;height:win.slim?list.height:42
+                    color:on?win.look.accent:over.hovered?win.look.wash:"transparent"
+                    Copy {
+                        id:label
+                        anchors.verticalCenter:parent.verticalCenter;x:win.slim?18:20
+                        width:win.slim?parent.width-36:parent.width-40-(used.visible?used.width+8:0)
+                        text:row.modelData.theme.name
+                        font.family:win.look.installed(row.modelData.theme.font);font.pixelSize:win.slim?17:22
+                        font.weight:row.on?600:500
+                        color:row.on?win.look.onAccent:over.hovered?win.look.ink:win.look.muted
+                    }
+                    Copy {
+                        id:used
+                        visible:!win.slim&&win.current===row.modelData.key
+                        anchors.right:parent.right;anchors.rightMargin:20;anchors.verticalCenter:parent.verticalCenter
+                        text:"In use";font.pixelSize:12;color:row.on?win.look.onAccent:win.look.muted
+                    }
+                    HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
+                    TapHandler {onTapped:{win.select(row.index);list.forceActiveFocus()}}
+                }
             }
             GridLayout {
-                columns:win.slim?1:2;columnSpacing:28;rowSpacing:12;Layout.fillWidth:true;Layout.fillHeight:true
-                ColumnLayout {
-                    Layout.fillWidth:true;Layout.fillHeight:true;Layout.preferredWidth:740;spacing:12
-                    Image {
-                        id:previewImage;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:70;Layout.preferredHeight:win.slim?140:410
-                        source:win.theme?"file://"+(win.theme.wallpaper||win.rows[win.index].image):""
-                        fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:1600
-                        onStatusChanged:if(status===Image.Ready)fade.restart()
-                        NumberAnimation {id:fade;target:previewImage;property:"opacity";from:.3;to:1;duration:200}
-                    }
-                    Copy {text:"PALETTE";font.pixelSize:11;font.letterSpacing:2;color:win.muted}
-                    RowLayout {
-                        spacing:9
-                        Repeater {
-                            model:win.theme?.palette??[]
-                            Rectangle {
-                                required property string modelData
-                                required property int index
-                                Layout.fillWidth:true;implicitHeight:win.slim?34:56;radius:10;color:modelData;border.color:"#30ffffff"
-                                HoverHandler {id:sw;cursorShape:Qt.PointingHandCursor}
-                                TapHandler {onTapped:{chooser.slot=index;chooser.choose("color",["--color-selection","--color="+modelData])}}
-                                ToolTip.visible:sw.hovered;ToolTip.text:modelData
-                            }
-                        }
-                    }
-                    RowLayout {
-                        Action {caption:"Custom";primary:win.theme?.color_mode==="custom";onFired:win.setField("color_mode","custom")}
-                        Action {caption:"Wallpaper…";onFired:chooser.choose("wall",["--file-selection","--file-filter=Images | *.png *.jpg *.jpeg *.webp"])}
-                        Action {caption:"Automatic";primary:win.theme?.color_mode==="automatic";visible:!!win.theme?.wallpaper;enabled:!extract.running;onFired:{
-                            win.setField("color_mode","automatic")
-                            extract.image=win.theme.wallpaper
-                            extract.command=[win.bin,"palette",win.rows[win.index].key,"--wallpaper",extract.image]
-                            extract.running=true
-                        }}
-                        Action {caption:"Original";primary:win.theme?.color_mode==="original";onFired:{win.setField("color_mode","original");win.setField("palette",win.rows[win.index].theme.palette)}}
-                        Copy {visible:win.width>1000;Layout.fillWidth:true; horizontalAlignment:Text.AlignRight;text:(win.theme?.layout??"")+"   /   "+(win.theme?.edge??"");color:win.muted}
-                    }
-                }
-                Rectangle {
-                    Layout.fillWidth:win.slim;Layout.fillHeight:true;Layout.preferredWidth:win.slim?300:350;Layout.preferredHeight:win.slim?180:400
-                    color:"#191a20";radius:18
-                    ColumnLayout {
-                        anchors.fill:parent;anchors.margins:16;spacing:14
-                        RowLayout {
-                            Repeater {
-                                model:["Windows","Shell","Details"]
-                                Action {required property int index;required property string modelData;caption:modelData;primary:win.tab===index;onFired:win.tab=index}
-                            }
-                        }
-                        Flickable {
-                            Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:fields.height;boundsBehavior:Flickable.StopAtBounds
-                            Column {
-                                id:fields;width:parent.width;spacing:10
-                                Repeater {
-                                    model:win.tab===0?[["active",.5,1],["inactive",.4,1],["rounding",0,44],["border",0,10],["gap",0,32],["outer",0,60],["blur",0,16],["shadow",0,48],["speed",0,12],["angle",0,360]]:win.tab===1?[["island_size",75,125],["alpha",.35,1],["margin",0,35],["height",26,68],["radius",0,36],["workspace_count",1,10]]:[]
-                                    delegate:RowLayout {
-                                        required property var modelData
-                                        width:fields.width;height:36
-                                        Copy {text:modelData[0].replace("_"," ");Layout.preferredWidth:105;color:"#cfceda";font.capitalization:Font.Capitalize}
-                                        Slider {
-                                            id:slider;Layout.fillWidth:true;from:modelData[1];to:modelData[2];stepSize:to===1?.01:1
-                                            value:win.theme?win.theme[modelData[0]]:from
-                                            onMoved:win.setField(modelData[0],Number(value.toFixed(2)))
-                                            background:Rectangle {x:slider.leftPadding;y:slider.height/2-2;width:slider.availableWidth;height:4;radius:2;color:"#383943"
-                                                Rectangle {width:slider.visualPosition*parent.width;height:4;radius:2;color:win.highlight}}
-                                            handle:Rectangle {width:14;height:14;radius:7;color:win.highlight;x:slider.leftPadding+slider.visualPosition*(slider.availableWidth-width);y:(slider.height-height)/2}
-                                        }
-                                        Copy {text:slider.value.toFixed(slider.to===1?2:0);color:win.highlight;Layout.preferredWidth:38;horizontalAlignment:Text.AlignRight}
-                                    }
-                                }
-                                Repeater {
-                                    model:win.tab===1?[["island","top","left","right","bottom","off"],["island_motion","spring","smooth","off"],["island_content","all","media","levels"],["edge","top","left","right","bottom"],["dock","off","bottom","left","right"],["layout","master","dwindle"],["motion","slide","slidevert","fade","slidefade"],["indicator","dots","numbers","lines"],["desktop","none","media","stats","clock"]]:[]
-                                    RowLayout {
-                                        required property var modelData
-                                        width:fields.width
-                                        Copy {text:modelData[0];Layout.fillWidth:true}
-                                        Action {caption:win.theme?.[modelData[0]]??"";onFired:win.setField(modelData[0],modelData[modelData.indexOf(caption)%(modelData.length-1)+1])}
-                                    }
-                                }
-                                Repeater {
-                                    model:win.tab===2?["font","icons","cursor","modules","pins","quick","curve","components"]:[]
-                                    Column {
-                                        required property string modelData
-                                        width:fields.width;spacing:6
-                                        Copy {text:modelData;color:win.muted}
-                                        TextField {
-                                            width:parent.width;color:win.ink;selectByMouse:true
-                                            background:Rectangle {color:"#252631";radius:8}
-                                            text:win.theme?typeof win.theme[modelData]==="string"?win.theme[modelData]:JSON.stringify(win.theme[modelData]):""
-                                            onEditingFinished:{try{win.setField(modelData,typeof win.theme[modelData]==="string"?text:JSON.parse(text))}catch(e){win.status=e.toString()}}
-                                        }
-                                    }
-                                }
-                            }
+                id:extra
+                columns:win.slim?2:1;columnSpacing:20;rowSpacing:0
+                anchors.right:parent.right;anchors.bottom:parent.bottom
+                anchors.rightMargin:win.slim?18:20;anchors.bottomMargin:win.slim?(parent.height-height)/2:10
+                width:win.slim?implicitWidth:parent.width-40
+                Line {name:"New from wallpaper";enabled:!win.busy;onFired:win.pickWallpaper("new")}
+                Line {name:"Import folder";enabled:!win.busy;onFired:win.importFolder()}
+            }
+        }
+
+        Pane {
+            id:settings
+            visible:!!win.theme
+            focused:!list.activeFocus||win.slim
+            readonly property int room:win.slim?area.height-46-Math.max(4,win.shown.gap):area.height
+            width:win.slim?parent.width:Math.min(310,parent.width)
+            height:Math.min(room,strip.height+body.height+foot.height+20)
+            anchors.right:parent.right;anchors.bottom:parent.bottom
+            Row {
+                id:strip
+                width:parent.width;height:win.slim?48:84
+                Repeater {
+                    model:win.shown.palette
+                    Press {
+                        id:swatch
+                        required property string modelData
+                        required property int index
+                        width:strip.width*(index===0?2:1)/6;height:strip.height
+                        name:["Background","Surface","Text","Accent","Second accent"][index]+" color"
+                        onFired:{chooser.slot=index;chooser.choose("color",["--color-selection","--color="+modelData])}
+                        Rectangle {anchors.fill:parent;color:swatch.modelData}
+                        Copy {
+                            visible:swatch.hot;anchors.centerIn:parent;text:"\ue3c9";font.family:win.look.symbols;font.pixelSize:20
+                            color:win.look.on(swatch.modelData)
                         }
                     }
                 }
             }
-            Copy {text:win.status;Layout.fillWidth:true;color:win.muted;font.pixelSize:13}
-            RowLayout {
-                enabled:!job.running&&win.theme!==null
-                Action {caption:"Undo";onFired:win.run(["rollback"])}
-                Item {Layout.fillWidth:true}
-                Action {caption:"Try for 10s";onFired:win.run(["preview",win.rows[win.index].key,"--live","10"])}
-                Action {caption:"Apply theme";primary:true;onFired:win.run(["apply",win.rows[win.index].key])}
+            Flickable {
+                id:scroller
+                anchors.top:strip.bottom;anchors.topMargin:10;anchors.bottom:foot.top;anchors.bottomMargin:10
+                x:20;width:parent.width-40
+                clip:true;contentHeight:body.height;boundsBehavior:Flickable.StopAtBounds
+                ScrollBar.vertical:ScrollBar {
+                    id:thumb;parent:scroller.parent;x:parent.width-8;y:scroller.y;height:scroller.height;width:4
+                    contentItem:Rectangle {radius:2;color:win.look.muted;visible:thumb.size<1}
+                }
+                Column {
+                    id:body;width:parent.width;spacing:8
+                    Grid {
+                        width:parent.width;columns:win.slim?2:1;columnSpacing:32;rowSpacing:8
+                        readonly property real cell:win.slim?(width-columnSpacing)/2:width
+                        Choice {
+                            width:parent.cell
+                            options:[["automatic","Wallpaper"],["original","Original"],["custom","Custom"]]
+                            value:win.shown.color_mode
+                            onPicked:option=>win.colors(option)
+                        }
+                        Choice {
+                            width:parent.cell
+                            options:[["notch","Notch"],["top","Top bar"],["left","Left rail"]]
+                            value:win.notch?"notch":win.shown.edge
+                            onPicked:option=>{
+                                win.setField("shell",option==="notch"?"notch":"classic")
+                                if(option!=="notch")win.setField("edge",option)
+                            }
+                        }
+                    }
+                    Grid {
+                        id:main
+                        width:parent.width;columns:win.slim?2:1;columnSpacing:32;rowSpacing:2
+                        Repeater {
+                            model:["gap","rounding","border","blur","speed"]
+                            Range {
+                                required property string modelData
+                                field:modelData;width:win.slim?(main.width-32)/2:main.width
+                            }
+                        }
+                    }
+                    RowLayout {
+                        width:parent.width;spacing:20
+                        Line {name:"Change wallpaper";onFired:win.pickWallpaper("wall")}
+                        Line {name:win.more?"Fewer settings":"All settings";Layout.fillWidth:false;onFired:win.more=!win.more}
+                    }
+                    Column {
+                        visible:win.more;width:parent.width;spacing:8
+                        Repeater {
+                            model:win.more?["outer","shadow","active","inactive","angle","radius","alpha","workspace_count",...(win.notch?[]:["height","margin","island_size"])]:[]
+                            Range {required property string modelData;field:modelData;width:body.width}
+                        }
+                        Repeater {
+                            model:win.more?["layout","motion","dock","desktop",...(win.notch?[]:["edge","indicator","island","island_motion","island_content"])]:[]
+                            Column {
+                                id:group
+                                required property string modelData
+                                width:body.width;topPadding:8
+                                Copy {text:win.title(group.modelData);color:win.look.muted;font.pixelSize:13}
+                                Choice {
+                                    width:parent.width;value:win.shown[group.modelData]
+                                    options:win.schema.choices[group.modelData].map(x=>[x,({slidevert:"Slide up",slidefade:"Slide and fade"})[x]??x[0].toUpperCase()+x.slice(1)])
+                                    onPicked:option=>win.setField(group.modelData,option)
+                                }
+                            }
+                        }
+                        Repeater {
+                            model:win.more?["font","icons","cursor","modules","pins","quick","curve","components"]:[]
+                            Column {
+                                id:entry
+                                required property string modelData
+                                readonly property var held:win.shown[modelData]
+                                width:body.width;topPadding:8
+                                Copy {text:win.title(entry.modelData);color:win.look.muted;font.pixelSize:13}
+                                TextField {
+                                    id:input
+                                    width:parent.width;height:34;leftPadding:0;color:win.look.ink;selectByMouse:true
+                                    selectionColor:win.look.accent;selectedTextColor:win.look.onAccent
+                                    font.family:win.look.family;font.pixelSize:15
+                                    background:Item {Rectangle {anchors.bottom:parent.bottom;width:parent.width;height:2;color:input.activeFocus?win.look.accent:win.look.line}}
+                                    text:typeof entry.held==="string"?entry.held:JSON.stringify(entry.held)
+                                    onEditingFinished:{
+                                        const was=typeof entry.held==="string"?entry.held:JSON.stringify(entry.held)
+                                        if(text===was)return
+                                        try{win.setField(entry.modelData,typeof entry.held==="string"?text:JSON.parse(text))}
+                                        catch(e){win.status=win.title(entry.modelData)+" is not valid JSON."}
+                                    }
+                                }
+                            }
+                        }
+                        Item {width:1;height:4}
+                        ColumnLayout {
+                            width:parent.width;spacing:0
+                            enabled:!win.busy
+                            Line {name:"Save as a new theme";onFired:naming.start("")}
+                            Line {name:"Export";onFired:chooser.choose("export",["--file-selection","--save","--title=Export theme"])}
+                            Line {name:"Set up Chrome";onFired:{
+                                if(win.current==="default")win.status="Apply a theme before connecting Chrome."
+                                else Quickshell.execDetached([win.bin,"chrome"])
+                            }}
+                            Line {name:"Restore my own desktop";onFired:win.run(["reset"])}
+                        }
+                    }
+                }
+            }
+            Column {
+                id:foot
+                anchors.bottom:parent.bottom;width:parent.width
+                Copy {
+                    visible:!!win.status;x:20;width:parent.width-40;bottomPadding:8
+                    text:win.status;wrapMode:Text.Wrap;maximumLineCount:4;font.pixelSize:13
+                }
+                Line {visible:win.switched;x:20;width:parent.width-40;name:"Undo";hint:"Ctrl Z";enabled:!win.busy;onFired:win.run(["rollback"])}
+                Line {
+                    x:20;width:parent.width-40;height:42;hint:"Ctrl P";enabled:!win.busy;onFired:win.attempt()
+                    name:win.busy&&job.command[1]==="preview"?"Trying, then switching back":"Try for 10 seconds"
+                }
+                Press {
+                    width:parent.width;height:56;name:win.busy&&job.command[1]==="apply"?"Applying":"Apply"
+                    enabled:!win.busy;onFired:win.apply()
+                    Rectangle {anchors.fill:parent;color:parent.hot?Qt.tint(win.look.accent,Qt.alpha(win.look.ink,.18)):win.look.accent}
+                    Copy {x:20;anchors.verticalCenter:parent.verticalCenter;text:parent.name;font.pixelSize:17;font.weight:600;color:win.look.onAccent}
+                    Copy {anchors.right:parent.right;anchors.rightMargin:20;anchors.verticalCenter:parent.verticalCenter;text:"Ctrl Enter";font.pixelSize:13;color:win.look.onAccent}
+                }
+            }
+        }
+
+        Pane {
+            visible:!win.rows.length
+            focused:true
+            anchors.centerIn:parent;width:Math.min(380,parent.width);height:start.height+48
+            ColumnLayout {
+                id:start
+                x:24;y:24;width:parent.width-48;spacing:4
+                Copy {text:"Start with a wallpaper";font.pixelSize:22;font.weight:600}
+                Copy {text:"Its colors become the theme.";color:win.look.muted;Layout.bottomMargin:12}
+                Line {name:"Choose a wallpaper";onFired:win.pickWallpaper("new")}
+                Line {name:"Import folder";onFired:win.importFolder()}
+                Copy {visible:!!win.status;text:win.status;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:13}
             }
         }
     }
-    Popup {
-        id:saveDialog;anchors.centerIn:parent;modal:true;padding:24
-        background:Rectangle {color:"#24252f";radius:16}
-        ColumnLayout {
-            Copy {text:"New preset ID"}
-            TextField {id:saveName;placeholderText:"my-theme";selectByMouse:true}
-            Action {caption:"Save preset";primary:true;onFired:{win.run(!win.theme?["create",saveName.text]:["edit",win.rows[win.index].key,"--save-as",saveName.text]);saveDialog.close()}}
+
+    // Names a new theme. With an image it creates one, without it saves the current edits.
+    Pane {
+        id:naming
+        property string image
+        readonly property string id_:win.slug(field.text)
+        // The file name without an "author-" prefix, cut at a word to fit the field.
+        function suggest(path) {
+            const name=path.split("/").pop().replace(/\.[^.]+$/,"").replace(/^[^A-Z_]+-(?=[A-Z])/,"").replace(/[_-]+/g," ").trim()
+            return name.length<=24?name:name.slice(0,25).replace(/\s+\S*$/,"").replace(/(\s+(a|an|and|at|by|in|of|on|the|to|with))+$/i,"").slice(0,24)
+        }
+        function start(path) {
+            image=path;win.status=""
+            field.text=path?suggest(path):""
+            visible=true;field.forceActiveFocus();field.selectAll()
+        }
+        function close() {visible=false;image="";list.forceActiveFocus()}
+        function save() {
+            if(!id_||win.busy)return
+            const args=image?["create",id_,"--wallpaper",image]:["edit",win.key,"--save-as",id_]
+            win.run(args);win.wanted=id_
+        }
+        visible:false;focused:true
+        anchors.centerIn:parent;width:Math.min(420,parent.width-24);height:form.height+72
+        Column {
+            id:form
+            width:parent.width;y:24
+            Copy {x:24;text:"Name this theme";color:win.look.muted}
+            TextField {
+                id:field
+                x:24;width:parent.width-48;height:52;leftPadding:0;selectByMouse:true;maximumLength:60
+                color:win.look.ink;selectionColor:win.look.accent;selectedTextColor:win.look.onAccent
+                font.family:win.look.family;font.pixelSize:24;font.weight:600
+                background:Item {Rectangle {anchors.bottom:parent.bottom;width:parent.width;height:2;color:win.look.accent}}
+                onAccepted:naming.save()
+                Keys.onEscapePressed:naming.close()
+            }
+            Copy {
+                x:24;width:parent.width-48;topPadding:8;bottomPadding:16;font.pixelSize:13;wrapMode:Text.Wrap;maximumLineCount:4
+                color:win.status?win.look.ink:win.look.muted
+                text:win.status||(naming.id_?"Saved as "+naming.id_:"Use at least one letter, a to z.")
+            }
+        }
+        Row {
+            anchors.bottom:parent.bottom;width:parent.width;height:48
+            Press {
+                width:parent.width/2;height:48;name:"Cancel";onFired:naming.close()
+                Copy {anchors.centerIn:parent;text:parent.name}
+            }
+            Press {
+                width:parent.width/2;height:48;name:win.busy?"Creating":naming.image?"Create":"Save";enabled:!!naming.id_&&!win.busy;onFired:naming.save()
+                Rectangle {anchors.fill:parent;color:win.look.accent}
+                Copy {anchors.centerIn:parent;text:parent.name;font.weight:600;color:win.look.onAccent}
+            }
         }
     }
 }

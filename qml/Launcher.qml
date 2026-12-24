@@ -6,8 +6,9 @@ import Quickshell.Widgets
 
 Rectangle {
     id: launcher
-    property color surface: "#11131a"
-    required property color accent
+    required property var look
+    property bool embedded: false
+    readonly property color accent: look.accent
     required property bool compact
     signal dismiss()
     readonly property int columns: compact || width < 510 ? 1 : 5
@@ -37,13 +38,10 @@ Rectangle {
         if(adapter)Quickshell.execDetached([Quickshell.env("HC_BIN"),"launch",adapter])
         else app.execute()
     }
-    radius:24
-    color:"#141720"
-    border.color:"#363c49"
-    gradient:Gradient {
-        GradientStop {position:0;color:Qt.tint(launcher.surface,Qt.alpha(launcher.accent,.065))}
-        GradientStop {position:1;color:launcher.surface}
-    }
+    radius:look.round
+    color:embedded?"transparent":look.bg
+    border.width:embedded?0:1
+    border.color:look.line
     MouseArea {anchors.fill:parent;onClicked:query.forceActiveFocus()}
     ColumnLayout {
         anchors.fill:parent
@@ -63,12 +61,12 @@ Rectangle {
                 id:query
                 Layout.fillWidth:true
                 Layout.preferredHeight:36
-                font.pixelSize:19;color:"#f5f7ff";verticalAlignment:TextInput.AlignVCenter
-                selectionColor:launcher.accent;selectedTextColor:"#11131a";clip:true
+                font.pixelSize:19;color:launcher.look.ink;font.family:launcher.look.family;verticalAlignment:TextInput.AlignVCenter
+                selectionColor:launcher.accent;selectedTextColor:launcher.look.onAccent;clip:true
                 Text {
                     anchors.verticalCenter:parent.verticalCenter
                     visible:!query.text && !query.preeditText
-                    text:"Search applications";color:"#abb1c1";font:query.font
+                    text:"Search applications";color:launcher.look.muted;font:query.font
                 }
                 onTextChanged:{apps.currentIndex=0;apps.positionViewAtBeginning()}
                 onAccepted:launcher.choose(apps.currentIndex)
@@ -82,12 +80,13 @@ Rectangle {
                 }
             }
             Rectangle {
-                implicitWidth:44;implicitHeight:25;radius:7;color:"#15ffffff"
-                Text {anchors.centerIn:parent;text:"Esc";color:"#b4bbca";font.pixelSize:12}
+                visible:!launcher.embedded
+                implicitWidth:44;implicitHeight:25;radius:7;color:launcher.look.wash
+                Text {anchors.centerIn:parent;text:"Esc";font.family:launcher.look.family;color:launcher.look.muted;font.pixelSize:12}
                 TapHandler {onTapped:launcher.dismiss()}
             }
         }
-        Rectangle {Layout.fillWidth:true;height:1;color:"#18ffffff"}
+        Rectangle {visible:!launcher.embedded;Layout.fillWidth:true;height:1;color:launcher.look.line}
         GridView {
             id:apps
             Layout.fillWidth:true;Layout.fillHeight:true
@@ -96,7 +95,7 @@ Rectangle {
             cellWidth:width/launcher.columns
             cellHeight:height/Math.max(1,Math.floor(height/(launcher.columns===1?52:98)))
             ScrollBar.vertical:ScrollBar {width:5;policy:ScrollBar.AsNeeded}
-            Text {anchors.centerIn:parent;visible:!apps.count;text:"No matching applications";color:"#b6bfd2";font.pixelSize:16}
+            Text {anchors.centerIn:parent;visible:!apps.count;text:"No matching applications";color:launcher.look.muted;font.family:launcher.look.family;font.pixelSize:16}
             delegate:Item {
                 id:entry
                 required property var modelData
@@ -105,8 +104,8 @@ Rectangle {
                 readonly property bool row:launcher.columns===1
                 readonly property bool selected:GridView.isCurrentItem
                 Rectangle {
-                    anchors.fill:parent;anchors.margins:3;radius:15
-                    color:entry.selected?Qt.alpha(launcher.accent,.13):over.hovered?"#10ffffff":"transparent"
+                    anchors.fill:parent;anchors.margins:3;radius:Math.min(15,launcher.look.round)
+                    color:entry.selected?launcher.look.raised:over.hovered?launcher.look.wash:"transparent"
                     Behavior on color {ColorAnimation {duration:110}}
                     Image {
                         id:icon
@@ -119,13 +118,13 @@ Rectangle {
                         Behavior on scale {NumberAnimation {duration:145;easing.type:Easing.OutCubic}}
                         Rectangle {
                             anchors.fill:parent;radius:12;visible:icon.status!==Image.Ready
-                            color:"#384154"
+                            color:launcher.look.raised
                             Text {anchors.centerIn:parent;text:entry.modelData.name.slice(0,1);font.pixelSize:20;color:launcher.accent}
                         }
                     }
                     Text {
                         text:entry.modelData.name;textFormat:Text.PlainText
-                        color:entry.selected?launcher.accent:"#f1f2f9";font.pixelSize:entry.row?14:13
+                        color:entry.selected?launcher.accent:launcher.look.ink;font.family:launcher.look.family;font.pixelSize:entry.row?14:13
                         width:parent.width-(entry.row?72:10)
                         x:entry.row?58:5;y:entry.row?(parent.height-height)/2:70
                         elide:Text.ElideRight;horizontalAlignment:entry.row?Text.AlignLeft:Text.AlignHCenter
@@ -139,10 +138,11 @@ Rectangle {
             }
         }
         RowLayout {
+            visible:!launcher.embedded
             Layout.fillWidth:true;Layout.leftMargin:8;Layout.rightMargin:8
-            Text {text:apps.count+" applications";font.pixelSize:12;color:"#999faf"}
+            Text {text:apps.count+" applications";font.family:launcher.look.family;font.pixelSize:12;color:launcher.look.muted}
             Item {Layout.fillWidth:true}
-            Text {text:"↑ ↓   Navigate       ↵   Open";font.pixelSize:12;color:"#a9b0c0"}
+            Text {text:"↑ ↓   Navigate       ↵   Open";font.family:launcher.look.family;font.pixelSize:12;color:launcher.look.muted}
         }
     }
 }

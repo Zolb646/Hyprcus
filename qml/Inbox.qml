@@ -5,16 +5,22 @@ import Quickshell.Io
 Rectangle {
     id: inbox
     required property var shell
-    width:Math.min(396,parent.width-24)
-    height:parent.height-28
-    y:14
-    x:parent.width-width-14
-    color:shell.bg
-    radius:20
-    border.color:Qt.alpha(shell.fg,.15)
+    property bool embedded:false
+    readonly property var look:shell.look
+    width:embedded?parent.width:Math.min(396,parent.width-24)
+    height:embedded?parent.height:parent.height-28
+    y:embedded?0:14
+    x:embedded?0:parent.width-width-14
+    color:embedded?"transparent":look.bg
+    radius:look.round
+    border.width:embedded?0:1
+    border.color:look.line
+    readonly property real wanted:list.count?86+list.contentHeight:116
     property var notices:[]
     property string message:"No recent notifications"
-    onVisibleChanged:{
+    onVisibleChanged:refresh()
+    Component.onCompleted:if(embedded)refresh()
+    function refresh(){
         notices=[]
         if(visible){message="No recent notifications";history.running=true;forceActiveFocus()}
     }
@@ -31,7 +37,7 @@ Rectangle {
     MouseArea {anchors.fill:parent}
     component Note:Text {
         textFormat:Text.PlainText;elide:Text.ElideRight
-        font.pixelSize:14;color:inbox.shell.fg;Layout.fillWidth:true
+        font.family:inbox.look.family;font.pixelSize:14;color:inbox.look.ink;Layout.fillWidth:true
     }
     ColumnLayout {
         anchors.fill:parent;anchors.margins:22;spacing:16
@@ -41,16 +47,17 @@ Rectangle {
                 TapHandler {onTapped:inbox.shell.panel=""}}
         }
         ListView {
+            id:list
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:10;clip:true
             model:inbox.notices
             Note {visible:!parent.count;text:inbox.message;opacity:.72}
             delegate:Rectangle {
                 required property var modelData
                 width:ListView.view.width;height:body.implicitHeight+30
-                radius:13;color:inbox.shell.t.palette[1]
+                radius:Math.min(13,inbox.look.round);color:inbox.look.raised
                 ColumnLayout {
                     id:body;x:15;y:15;width:parent.width-30
-                    Note {text:modelData["app-name"]?.data??"";color:inbox.shell.accent;font.pixelSize:12}
+                    Note {text:modelData["app-name"]?.data??"";color:inbox.look.accent;font.pixelSize:12}
                     Note {text:modelData.summary?.data??"";font.weight:600}
                     Note {text:modelData.body?.data??"";visible:!!text;wrapMode:Text.Wrap;maximumLineCount:4;opacity:.8}
                 }

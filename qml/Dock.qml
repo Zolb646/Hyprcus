@@ -8,8 +8,7 @@ Rectangle {
     id: tray
     required property var pins
     required property bool vertical
-    required property color accent
-    required property color background
+    required property var look
     required property bool animate
     signal launch(string key)
     readonly property var tasks: {
@@ -24,9 +23,9 @@ Rectangle {
     readonly property var names:({apps:"Applications",terminal:"Terminal",files:"Files",media:"Now playing",settings:"Controls",appearance:"Appearance"})
     implicitWidth:icons.implicitWidth+16
     implicitHeight:icons.implicitHeight+14
-    radius:22
-    color:Qt.alpha(background,.92)
-    border.color:"#24ffffff"
+    radius:look.round
+    color:Qt.alpha(look.bg,.92)
+    border.color:look.line
     Grid {
         id:icons
         columns:tray.vertical?1:tray.pins.length+tray.tasks.length+1
@@ -43,7 +42,7 @@ Rectangle {
                 width:divider&&!tray.vertical?10:46;height:divider&&tray.vertical?10:46
                 Rectangle {
                     visible:tile.divider;anchors.centerIn:parent
-                    width:tray.vertical?26:1;height:tray.vertical?1:26;color:"#44ffffff"
+                    width:tray.vertical?26:1;height:tray.vertical?1:26;color:tray.look.line
                 }
                 Image {
                     anchors.centerIn:parent
@@ -56,7 +55,7 @@ Rectangle {
                 Rectangle {
                     visible:tile.task;anchors.horizontalCenter:parent.horizontalCenter
                     y:parent.height+1;width:tile.modelData?.activated?11:4;height:3;radius:2
-                    color:tile.modelData?.activated?tray.accent:"#99ffffff"
+                    color:tile.modelData?.activated?tray.look.accent:tray.look.muted
                 }
                 HoverHandler {id:over;enabled:!tile.divider;cursorShape:Qt.PointingHandCursor}
                 ToolTip.visible:over.hovered
