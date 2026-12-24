@@ -42,4 +42,4 @@ See [the schema and defaults](../src/schema.json) for exact ranges. Unknown fiel
 | island_content | all, media, levels | all |
 | color_mode | original, automatic, custom | original |
 
-These fields are optional for v1 packages. The native shell owns one island per session. Keep this surface separate from a theme's persistent bar and avoid adding a second media button. The idle state is hidden. With shell set to notch, the notch replaces the bar, popups and island, so edge, margin, height, modules and the island fields have no effect.
+These fields are optional for v1 packages. The native shell owns one island per session. Keep this surface separate from a theme's persistent bar and avoid adding a second media button. The idle state is hidden. With shell set to notch, the notch replaces the bar, popups and island, so margin, height, modules, quick, indicator and the island fields have no effect. Edge still chooses the side of the screen the notch grows from: top, bottom, left or right. Themes without edge use the top.

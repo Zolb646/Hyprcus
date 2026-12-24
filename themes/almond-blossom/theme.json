@@ -4,6 +4,7 @@
   "blur": 6,
   "border": 0,
   "description": "Almond Blossom, Vincent van Gogh",
+  "edge": "top",
   "font": "Inter",
   "gap": 8,
   "height": 42,

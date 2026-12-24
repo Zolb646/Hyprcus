@@ -9,22 +9,24 @@ Item {
     property string bin
     property string file
     readonly property bool notch: theme.shell==="notch"
-    readonly property bool upright: !notch&&["left","right"].includes(theme.edge)
+    readonly property bool side: ["left","right"].includes(theme.edge)
+    readonly property bool upright: !notch&&side
     readonly property bool bone: upright&&theme.pattern==="ossuary"
     readonly property bool pill: !notch&&!upright&&theme.pattern==="stillwater"
-    readonly property int thick: notch?30:upright?Math.max(bone?44:72,theme.height):Math.max(40,theme.height)+(bone?0:theme.margin)
-    readonly property int leftInset: upright&&theme.edge==="left"?thick:0
-    readonly property int rightInset: upright&&theme.edge==="right"?thick:0
-    readonly property int topInset: notch||theme.edge==="top"?thick:0
-    readonly property int bottomInset: !notch&&theme.edge==="bottom"?thick:0
+    readonly property int thick: notch?(side?46:34):upright?Math.max(bone?44:72,theme.height):Math.max(40,theme.height)+(bone?0:theme.margin)
+    readonly property int leftInset: theme.edge==="left"?thick:0
+    readonly property int rightInset: theme.edge==="right"?thick:0
+    readonly property int topInset: theme.edge==="top"?thick:0
+    readonly property int bottomInset: theme.edge==="bottom"?thick:0
     readonly property color sheet: Qt.alpha(look.bg,Math.max(.6,theme.alpha))
     component Label: Text {
         color:stage.look.ink;font.family:stage.look.family;font.pixelSize:13;font.weight:600;textFormat:Text.PlainText
     }
     component Marks: Grid {
         id:marks
-        property bool numbers:stage.theme.indicator==="numbers"
+        property bool numbers:!stage.notch&&stage.theme.indicator==="numbers"
         property bool column:false
+        property var look:stage.look
         columns:column?1:99;spacing:numbers?(column?16:14):7
         horizontalItemAlignment:Grid.AlignHCenter;verticalItemAlignment:Grid.AlignVCenter
         Repeater {
@@ -37,14 +39,21 @@ Item {
                 implicitHeight:marks.numbers?digit.implicitHeight:marks.column&&on?18:6
                 Rectangle {
                     visible:!marks.numbers;anchors.fill:parent;radius:3
-                    color:mark.on?stage.look.accent:stage.look.muted
+                    color:mark.on?marks.look.accent:marks.look.muted
                 }
                 Label {
                     id:digit;visible:marks.numbers;text:stage.bone?String(mark.index+1).padStart(2,"0"):mark.index+1
-                    color:mark.on?stage.look.accent:stage.look.muted
+                    color:mark.on?marks.look.accent:marks.look.muted
                 }
             }
         }
+    }
+    component Lump: Rectangle {
+        id:lump
+        color:skin.look.bg
+        bottomLeftRadius:stage.theme.radius<4?4:16;bottomRightRadius:bottomLeftRadius
+        Ear {fill:lump.color;anchors.right:lump.left}
+        Ear {fill:lump.color;anchors.left:lump.right;transform:Scale {origin.x:7;xScale:-1}}
     }
     Rectangle {anchors.fill:parent;color:stage.look.bg}
     Photo {
@@ -58,17 +67,44 @@ Item {
         visible:photo.status===Image.Error;anchors.centerIn:parent
         text:"This wallpaper could not be opened.";font.pixelSize:16
     }
-    Rectangle {
-        id:cap
-        visible:stage.notch;anchors.horizontalCenter:parent.horizontalCenter
+    // Drawn along the top edge and turned to the chosen one, so every edge gets the same outline.
+    Item {
+        id:skin
         readonly property Look look: Look {theme:stage.look.island(stage.theme)}
-        width:124;height:32
-        color:look.bg
-        bottomLeftRadius:stage.theme.radius<4?4:16;bottomRightRadius:bottomLeftRadius
-        Label {anchors.centerIn:parent;text:Qt.formatDateTime(stage.now,"HH:mm");font.pixelSize:14;color:cap.look.ink}
+        // Turning to the bottom or the left also swaps the two ends.
+        readonly property bool swapped:["bottom","left"].includes(stage.theme.edge)
+        visible:stage.notch;anchors.centerIn:parent
+        width:stage.side?parent.height:parent.width;height:stage.side?parent.width:parent.height
+        // Where a width or height sits centered on the strip, across the edge.
+        function middle(size,room) {
+            const gap=(stage.thick-size)/2
+            return ["right","bottom"].includes(stage.theme.edge)?room-size-gap:gap
+        }
+        rotation:({right:90,bottom:180,left:270})[stage.theme.edge]??0
+        Lump {anchors.horizontalCenter:parent.horizontalCenter;width:stage.side?108:120;height:stage.side?42:32}
+        Lump {width:stage.side?first.height+28:first.width+32;height:stage.thick;x:skin.swapped?parent.width-width:0}
+        Lump {width:stage.side?last.height+28:last.width+32;height:stage.thick;x:skin.swapped?0:parent.width-width}
     }
-    Ear {visible:stage.notch;fill:cap.color;anchors.right:cap.left}
-    Ear {visible:stage.notch;fill:cap.color;anchors.left:cap.right;flip:true}
+    Grid {
+        id:first
+        visible:stage.notch;columns:stage.side?1:9;spacing:14
+        horizontalItemAlignment:Grid.AlignHCenter;verticalItemAlignment:Grid.AlignVCenter
+        x:stage.side?skin.middle(width,stage.width):16
+        y:stage.side?14:skin.middle(height,stage.height)
+        Marks {column:stage.side;look:skin.look}
+    }
+    Grid {
+        id:last
+        visible:stage.notch;columns:stage.side?1:9;spacing:12
+        horizontalItemAlignment:Grid.AlignHCenter;verticalItemAlignment:Grid.AlignVCenter
+        x:stage.side?skin.middle(width,stage.width):parent.width-width-16
+        y:stage.side?parent.height-height-14:skin.middle(height,stage.height)
+        Repeater {
+            model:["\ue63e","\ue050","\ue1a4"]
+            Label {required property string modelData;text:modelData;font.family:skin.look.symbols;font.pixelSize:16;font.weight:400;color:skin.look.ink}
+        }
+        Label {text:Qt.formatDateTime(stage.now,stage.side?"HH\nmm":"HH:mm");color:skin.look.ink}
+    }
     Rectangle {
         visible:!stage.notch&&!stage.upright
         readonly property int inset:stage.pill?0:stage.theme.margin

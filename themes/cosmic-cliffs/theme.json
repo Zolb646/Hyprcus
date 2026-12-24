@@ -3,6 +3,7 @@
   "author": "NASA, ESA, CSA, STScI",
   "blur": 10,
   "description": "Cosmic Cliffs, NASA, ESA, CSA, STScI",
+  "edge": "top",
   "font": "Inter",
   "gap": 7,
   "motion": "slidefade",

@@ -24,6 +24,14 @@ fn data() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".local/share/hytheme"))
 }
+fn set_fields(t: &mut serde_json::Value, pairs: &[String]) -> Result<()> {
+    for pair in pairs {
+        let (k, v) = pair.split_once('=').context("Use KEY=JSON")?;
+        ensure!(t.get(k).is_some(), "Unknown field");
+        t[k] = serde_json::from_str(v).unwrap_or(json!(v))
+    }
+    Ok(())
+}
 fn quickshell() -> Command {
     let local = home().join(".local/bin/qs");
     Command::new(if local.is_file() { local } else { "qs".into() })
@@ -83,6 +91,9 @@ enum Action {
         /// Take the wallpaper and colors from this image.
         #[arg(long)]
         wallpaper: Option<PathBuf>,
+        /// Change a field, for example edge=left.
+        #[arg(long, value_name = "KEY=JSON")]
+        set: Vec<String>,
     },
     List,
     Catalog,
@@ -286,15 +297,22 @@ fn main() -> Result<()> {
                 .exec()
                 .into());
         }
-        Create { name, wallpaper } => {
+        Create {
+            name,
+            wallpaper,
+            set,
+        } => {
             let mut t = model::blank();
             t["shell"] = json!("notch");
             t["font"] = json!("Inter");
             if let Some(w) = wallpaper {
                 t["wallpaper"] = json!(w.canonicalize()?);
                 t["color_mode"] = json!("automatic");
-                model::validate(&t)?;
-                t["palette"] = json!(color::palette(&image::open(w)?));
+            }
+            set_fields(&mut t, set)?;
+            model::validate(&t)?;
+            if t["color_mode"] == "automatic" && t["wallpaper"] != "" {
+                t["palette"] = json!(color::palette(&image::open(model::wall(&t)?)?));
             }
             save_as(name, t)?
         }
@@ -409,11 +427,7 @@ fn main() -> Result<()> {
         }
         Apply(o) | Preview(o) | Edit(o) | Palette(o) => {
             let mut t = model::load(&o.theme)?;
-            for pair in &o.set {
-                let (k, v) = pair.split_once('=').context("Use KEY=JSON")?;
-                ensure!(t.get(k).is_some(), "Unknown field");
-                t[k] = serde_json::from_str(v).unwrap_or(json!(v))
-            }
+            set_fields(&mut t, &o.set)?;
             if let Some(w) = &o.wallpaper {
                 t["wallpaper"] = json!(w.canonicalize()?)
             }

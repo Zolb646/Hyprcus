@@ -1,6 +1,7 @@
 {
   "author": "Hokusai",
   "description": "Great Wave, Hokusai",
+  "edge": "top",
   "font": "Noto Serif",
   "gap": 6,
   "launcher": "list",

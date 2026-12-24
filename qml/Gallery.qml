@@ -441,6 +441,13 @@ FloatingWindow {
                                 if(option!=="notch")win.setField("edge",option)
                             }
                         }
+                        Choice {
+                            visible:win.notch
+                            width:parent.cell
+                            options:[["top","Top"],["bottom","Bottom"],["left","Left"],["right","Right"]]
+                            value:win.shown.edge
+                            onPicked:option=>win.setField("edge",option)
+                        }
                     }
                     Grid {
                         id:main
@@ -461,7 +468,7 @@ FloatingWindow {
                     Column {
                         visible:win.more;width:parent.width;spacing:8
                         Repeater {
-                            model:win.more?["outer","shadow","active","inactive","angle","radius","alpha",...(win.notch?[]:["workspace_count","height","margin","island_size"])]:[]
+                            model:win.more?["outer","shadow","active","inactive","angle","radius","alpha","workspace_count",...(win.notch?[]:["height","margin","island_size"])]:[]
                             Range {required property string modelData;field:modelData;width:body.width}
                         }
                         Repeater {
@@ -479,7 +486,7 @@ FloatingWindow {
                             }
                         }
                         Repeater {
-                            model:win.more?["font","icons","cursor","modules","pins","quick","curve","components"]:[]
+                            model:win.more?["font","icons","cursor",...(win.notch?[]:["modules","quick"]),"pins","curve","components"]:[]
                             Column {
                                 id:entry
                                 required property string modelData
