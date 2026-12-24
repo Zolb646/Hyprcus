@@ -15,6 +15,9 @@ Item {
     readonly property int wide: 352
     readonly property int gap: 8
     readonly property int tall: 198
+    // At the bottom edge the pictures move down, so they stay where the pointer rests.
+    readonly property bool low: view.shell.edge==="bottom"
+    readonly property real words: low?12:film.y+film.height+8
     readonly property real total: count ? wide+(count-1)*(slice+gap) : wide
     readonly property real origin: total<=film.width ? (film.width-total)/2
         : Math.max(film.width-total,Math.min(0,film.width/2-wide/2-index*(slice+gap)))
@@ -37,12 +40,12 @@ Item {
         onWheel:e=>strip.browse(e)
         onClicked:e=>{
             if(e.button===Qt.RightButton)strip.swap()
-            else if(e.y<film.y+film.height)strip.view.apply()
+            else if((strip.low?e.y>=film.y:e.y<film.y+film.height))strip.view.apply()
         }
     }
     Item {
         id: film
-        x:20;y:20;width:parent.width-40;height:strip.tall;clip:true
+        x:20;y:strip.low?parent.height-20-height:20;width:parent.width-40;height:strip.tall;clip:true
         Repeater {
             model:strip.view.results
             ClippingRectangle {
@@ -92,7 +95,7 @@ Item {
         MouseArea {anchors.fill:parent;onClicked:link.picked()}
     }
     RowLayout {
-        x:24;y:film.y+film.height+8;width:parent.width-48;height:44;spacing:20
+        x:24;y:strip.words;width:parent.width-48;height:44;spacing:20
         Text {
             text:strip.view.error||(strip.view.busy?"Applying…":strip.view.selection?.name??"")
             textFormat:Text.PlainText;elide:Text.ElideRight;Layout.maximumWidth:parent.width*.5
@@ -126,7 +129,7 @@ Item {
             const at=modes.findIndex(m=>m[0]===strip.view.mode)
             strip.view.mode=modes[(at+n+modes.length)%modes.length][0]
         }
-        visible:strip.view.walls;x:24;y:film.y+film.height+56;spacing:20
+        visible:strip.view.walls;x:24;y:strip.words+48;spacing:20
         Text {text:"Colors";color:strip.look.ink;font.family:strip.look.family;font.pixelSize:13;font.weight:500}
         Repeater {
             model:colors.modes

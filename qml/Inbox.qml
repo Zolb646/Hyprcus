@@ -15,7 +15,7 @@ Rectangle {
     radius:look.round
     border.width:embedded?0:1
     border.color:look.line
-    readonly property real wanted:list.count?86+list.contentHeight:116
+    readonly property real wanted:list.count?22+list.contentHeight:120
     property var notices:[]
     property string message:"No recent notifications"
     onVisibleChanged:refresh()
@@ -40,8 +40,10 @@ Rectangle {
         font.family:inbox.look.family;font.pixelSize:14;color:inbox.look.ink;Layout.fillWidth:true
     }
     ColumnLayout {
-        anchors.fill:parent;anchors.margins:22;spacing:16
+        anchors.fill:parent;anchors.margins:inbox.embedded?20:22;anchors.topMargin:inbox.embedded?0:22;spacing:16
         RowLayout {
+            // The tab above already names the page.
+            visible:!inbox.embedded
             Note {text:"Notifications";font.pixelSize:21;font.weight:600}
             Note {text:"×";font.pixelSize:24;Layout.fillWidth:false
                 TapHandler {onTapped:inbox.shell.panel=""}}
@@ -50,7 +52,11 @@ Rectangle {
             id:list
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:10;clip:true
             model:inbox.notices
-            Note {visible:!parent.count;text:inbox.message;opacity:.72}
+            Note {
+                visible:!parent.count;text:inbox.message;opacity:.72
+                width:inbox.embedded?parent.width:implicitWidth;height:inbox.embedded?parent.height:implicitHeight
+                horizontalAlignment:inbox.embedded?Text.AlignHCenter:Text.AlignLeft;verticalAlignment:Text.AlignVCenter
+            }
             delegate:Rectangle {
                 required property var modelData
                 width:ListView.view.width;height:body.implicitHeight+30
