@@ -19,7 +19,13 @@ ShellRoot {
     readonly property color accent: t.palette[3]
     readonly property bool vertical: ["left","right"].includes(t.edge)
     readonly property string style: t.pattern
-    readonly property var player: Mpris.players.values.find(p => p.isPlaying && p.trackTitle?.trim() && p.trackTitle.trim().toLowerCase()!=="nothing playing") ?? null
+    property var lastPlayed:null
+    readonly property var playing:Mpris.players.values.find(p=>p.isPlaying&&valid(p))??null
+    function valid(p){return !!p?.trackTitle?.trim() && p.trackTitle.trim().toLowerCase()!=="nothing playing"}
+    onPlayingChanged:if(playing)lastPlayed=playing
+    readonly property var player:playing??(lastPlayed&&Mpris.players.values.includes(lastPlayed)&&valid(lastPlayed)&&lastPlayed.playbackState===MprisPlaybackState.Paused?lastPlayed:null)
+    readonly property bool picking:["overview","walls","themes"].includes(panel)
+    Island {id:dynamicIsland;shell:root}
     readonly property bool canScrub: !!player?.canSeek && !!player?.lengthSupported && player.length>0
     readonly property bool islandMode: ["glass","monochrome","cyberpunk"].includes(style)
     readonly property bool square: ["void","retro","cyberpunk","productivity"].includes(style)
@@ -42,7 +48,7 @@ ShellRoot {
     }}
     onPlayerChanged:if(!player && panel==="media")panel=""
     function modules(parts){
-        return parts.filter(k=>!["media","island"].includes(k)||!!player)
+        return parts.filter(k=>!["media","island"].includes(k))
     }
     readonly property var sink: Pipewire.defaultAudioSink
     property string panel: ""
@@ -52,8 +58,6 @@ ShellRoot {
     readonly property string title: player?.trackTitle || ""
     readonly property string bin: Quickshell.env("HC_BIN")
     property bool byHover:false
-    property var choices:[]
-    property int choice:0
     function show(page, hover=false){
         if(page==="launch"||page==="apps"){
             byHover=false
@@ -64,27 +68,18 @@ ShellRoot {
         if(page==="media"&&!player)return
         byHover=hover
         panel=page
-        if(page==="themes"&&!catalog.running)catalog.running=true
-    }
-    function switchTo(i){
-        if(i<0||i>=choices.length)return
-        run([bin,"apply",choices[i].key])
-        panel=""
+        if(picking)Qt.callLater(()=>picker.open())
     }
     IpcHandler {
         target:"island"
         function apps():void {if(root.panel==="apps")root.panel="";else root.show("apps")}
         function feature():void {root.show(root.page||"controls")}
         function themes():void {root.show("themes")}
+        function notifications():void {root.show("notifications")}
+        function overview():void {root.show("overview")}
+        function walls():void {root.show("walls")}
         function media():void {root.show("media")}
         function close():void {root.panel=""}
-    }
-    Process {
-        id:catalog;command:[root.bin,"catalog"]
-        stdout:StdioCollector {onStreamFinished:if(text){
-            root.choices=JSON.parse(text)
-            root.choice=Math.max(0,root.choices.findIndex(x=>x.theme.name===root.t.name))
-        }}
     }
     function action(k) {
         if(k==="feature"){show(page);return}
@@ -96,7 +91,7 @@ ShellRoot {
         case "files": run(["xdg-open",Quickshell.env("HOME")]); break
         case "terminal": run([Quickshell.env("HC_BIN"),"launch","foot"]); break
         case "next": run([Quickshell.env("HC_BIN"),"next"]); break
-        case "appearance": run([Quickshell.env("HC_BIN"),"gallery"]); break
+        case "appearance": show("overview"); break
         case "alerts": run(["swaync-client","-t"]); break
         default: show("controls")
         }
@@ -214,7 +209,7 @@ ShellRoot {
         WlrLayershell.layer:WlrLayer.Background
         exclusionMode:ExclusionMode.Ignore
         anchors {left:true;right:true;top:true;bottom:true}
-        Image {anchors.fill:parent;source:"file://"+Quickshell.env("HC_WALL");fillMode:Image.PreserveAspectCrop}
+        Backdrop {anchors.fill:parent;animate:root.t.speed>0}
         Column {
             visible:root.t.desktop!=="none" && (root.t.desktop!=="media"||!!root.player);anchors.right:parent.right;anchors.rightMargin:110;anchors.verticalCenter:parent.verticalCenter
             Text {text:Qt.formatDateTime(clock.date,"dddd   d MMMM").toUpperCase();font.letterSpacing:2;color:root.fg}
@@ -226,7 +221,15 @@ ShellRoot {
         readonly property bool lake:root.style==="stillwater"&&!root.vertical
         readonly property bool bone:root.style==="ossuary"&&root.vertical
         Loader {anchors.fill:parent;active:bar.bone;sourceComponent:Component {BoneRail {shell:root;now:clock.date}}}
-        LakeBar {visible:bar.lake;anchors.centerIn:parent;shell:root;now:clock.date;scale:Math.min(1,parent.width/width)}
+        LakeBar {
+            readonly property bool displaced:root.t.island==="top"&&dynamicIsland.visible
+            visible:bar.lake&&(!displaced||parent.width>1240)
+            anchors.verticalCenter:parent.verticalCenter
+            x:displaced?0:(parent.width-width)/2
+            shell:root;now:clock.date
+            scale:Math.min(1,parent.width/width)
+            Behavior on x {NumberAnimation {duration:root.t.speed?250:0;easing.type:Easing.OutCubic}}
+        }
         Rectangle {
             anchors.fill:parent
             visible:root.style==="retro"||root.style==="productivity"
@@ -246,42 +249,6 @@ ShellRoot {
                     onClicked:modelData?.activate()
                 }
             }
-        }
-        Rectangle {
-            id:notch
-            visible:!root.vertical&&root.islandMode&&!!root.player&&root.panel!=="media"
-            anchors.horizontalCenter:parent.horizontalCenter
-            anchors.verticalCenter:parent.verticalCenter
-            width:Math.min(parent.width*.38,346)
-            Behavior on width {NumberAnimation {duration:240;easing.type:Easing.OutCubic}}
-            height:38;radius:21;color:"#08080b"
-            border.color:"#30ffffff"
-            RowLayout {
-                anchors.fill:parent;anchors.leftMargin:15;anchors.rightMargin:16;spacing:12
-                Text {text:Qt.formatDateTime(clock.date,"HH:mm");font.pixelSize:14;font.weight:600;color:"white"}
-                Rectangle {width:1;height:14;color:"#40ffffff"}
-                Image {visible:status===Image.Ready;source:root.player?.trackArtUrl??"";sourceSize.width:48;Layout.preferredWidth:24;Layout.preferredHeight:24;fillMode:Image.PreserveAspectCrop}
-                Text {text:root.title;color:"#ededf4";font.pixelSize:13;Layout.fillWidth:true;elide:Text.ElideRight;textFormat:Text.PlainText}
-                Row {
-                    spacing:3
-                    Repeater {
-                        model:5
-                        Rectangle {
-                            required property int index
-                            width:3;height:[6,13,18,10,6][index];radius:2;color:root.tint
-                            anchors.verticalCenter:parent.verticalCenter
-                            SequentialAnimation on scale {
-                                running:!!root.player?.isPlaying&&root.t.speed>0;loops:Animation.Infinite
-                                NumberAnimation {to:.45;duration:240+index*51}
-                                NumberAnimation {to:1;duration:310-index*32}
-                            }
-                        }
-                    }
-                }
-            }
-            HoverHandler {id:overNotch;cursorShape:Qt.PointingHandCursor}
-            Timer {running:overNotch.hovered&&!root.panel;interval:320;onTriggered:root.show("media",true)}
-            TapHandler {onTapped:root.show("media")}
         }
         WlrLayershell.namespace:root.ns+"-bar"
         color:"transparent"
@@ -319,7 +286,7 @@ ShellRoot {
                     let keys=parts
                     if(!hasClock||root.t.modules[1].includes("clock"))keys=["clock",...keys]
                     if(root.style==="cyberpunk")keys=keys.filter(k=>k!=="monitor").concat(root.player?["feature"]:[])
-                    if((!hasMedia||root.style==="retro")&&root.player&&!keys.includes("media"))keys=["media",...keys]
+
                     return keys
                 }
                 scale:!root.vertical&&width>parent.width*.295?parent.width*.295/width:1
@@ -384,17 +351,17 @@ ShellRoot {
             onPaint:{
                 const c=getContext("2d")
                 c.fillStyle=control.pause?"#111114":"#f9f9ff"
-                if(control.pause){
+                if(control.pause&&root.player?.isPlaying){
                     c.fillRect(3,2,4,14);c.fillRect(11,2,4,14)
                 }else{
                     c.beginPath();c.moveTo(2,2);c.lineTo(13,9);c.lineTo(2,16);c.fill()
-                    c.fillRect(13,2,3,14)
+                    if(!control.pause)c.fillRect(13,2,3,14)
                 }
             }
         }
         HoverHandler {id:buttonHover;cursorShape:Qt.PointingHandCursor}
         TapHandler {onTapped:{
-            if(control.pause)root.player?.pause()
+            if(control.pause)root.player?.togglePlaying()
             else if(control.kind==="previous")root.player?.previous()
             else root.player?.next()
         }}
@@ -432,8 +399,10 @@ ShellRoot {
         WlrLayershell.keyboardFocus:root.byHover?WlrKeyboardFocus.None:WlrKeyboardFocus.Exclusive
         exclusionMode:ExclusionMode.Ignore
         anchors {top:true;bottom:true;left:true;right:true}
-        onVisibleChanged:if(visible){readLight.running=true;card.forceActiveFocus();unfold.restart()}
+        onVisibleChanged:if(visible){readLight.running=true;if(card.visible)card.forceActiveFocus();unfold.restart()}
         MouseArea {anchors.fill:parent;onClicked:root.panel=""}
+        Inbox {shell:root;visible:root.panel==="notifications"}
+        Switcher {id:picker;shell:root;visible:root.picking}
         Launcher {
             id:launcher;surface:bar.lake||bar.bone?root.bg:"#11131a"
             onDismiss:root.panel=""
@@ -446,7 +415,7 @@ ShellRoot {
         }
         Rectangle {
             id:card
-            visible:root.panel!=="apps"
+            visible:!root.picking&&root.panel!=="apps"&&root.panel!=="notifications"
             width:Math.min(494,parent.width-32)
             height:Math.min(parent.height-40,root.panel==="themes"?352:root.panel==="calendar"?384:root.panel==="media"?root.canScrub?198:156:root.panel===root.page?330:248)
             x:root.vertical?(root.t.edge==="left"?88:parent.width-width-88):root.style==="retro"?12:(parent.width-width)/2
@@ -460,11 +429,6 @@ ShellRoot {
             Timer {interval:450;running:overlay.visible&&root.byHover&&!inside.hovered;onTriggered:root.panel=""}
             Keys.onPressed:e=>{
                 if(e.key===Qt.Key_Escape){root.panel="";e.accepted=true;return}
-                if(root.panel!=="themes")return
-                const offset=({[Qt.Key_Left]:-1,[Qt.Key_Right]:1,[Qt.Key_Up]:-4,[Qt.Key_Down]:4})[e.key]
-                if(offset!==undefined){root.choice=Math.max(0,Math.min(root.choices.length-1,root.choice+offset));e.accepted=true}
-                if(e.key===Qt.Key_Return){root.switchTo(root.choice);e.accepted=true}
-                if(e.key>=Qt.Key_1&&e.key<=Qt.Key_9)root.switchTo(e.key-Qt.Key_1)
             }
             RowLayout {
                 id:tabs
@@ -594,7 +558,7 @@ ShellRoot {
                         RowLayout {
                             spacing:2
                             Transport {kind:"previous";visible:!!root.player?.canGoPrevious}
-                            Transport {kind:"pause";visible:!!root.player?.canPause}
+                            Transport {kind:"pause";visible:!!root.player?.canPause||!!root.player?.canPlay}
                             Transport {kind:"next";visible:!!root.player?.canGoNext}
                         }
                     }
@@ -635,34 +599,8 @@ ShellRoot {
                     Row {
                         spacing:10
                         Pill {title:"Applications";onPressed:root.action("apps")}
-                        Pill {title:"Edit theme";onPressed:root.action("appearance")}
-                        Pill {title:"Next theme";onPressed:root.action("next")}
-                    }
-                }
-                ColumnLayout {
-                    anchors.fill:parent;visible:root.panel==="themes"
-                    GridView {
-                        id:tiles;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;cellWidth:width/4;cellHeight:102
-                        model:root.choices;currentIndex:root.choice
-                        delegate:Item {
-                            required property var modelData
-                            required property int index
-                            width:tiles.cellWidth;height:tiles.cellHeight
-                            Rectangle {
-                                anchors.fill:parent;anchors.margins:3;radius:12
-                                color:over.hovered?"#33333c":"#1b1b21"
-                                border.color:root.choice===index?root.tint:"transparent"
-                                Image {x:7;y:7;width:parent.width-14;height:52;source:"file://"+modelData.image;sourceSize.width:208;fillMode:Image.PreserveAspectCrop}
-                                Caption {anchors.horizontalCenter:parent.horizontalCenter;y:67;text:modelData.theme.name;font.pixelSize:12;width:parent.width-8;horizontalAlignment:Text.AlignHCenter}
-                            }
-                            HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
-                            TapHandler {onTapped:root.switchTo(index)}
-                        }
-                    }
-                    RowLayout {
-                        Caption {Layout.fillWidth:true;text:"1–8   Switch     ·     Esc   Close";color:"#a7a7b4";font.pixelSize:12}
-                        Pill {title:"Undo";onPressed:{root.panel="";root.run([root.bin,"rollback"])}}
-                        Pill {title:"Edit";onPressed:root.action("appearance")}
+                        Pill {title:"Themes";onPressed:root.action("themes")}
+                        Pill {title:"Notifications";onPressed:root.show("notifications")}
                     }
                 }
             }

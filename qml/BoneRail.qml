@@ -69,7 +69,6 @@ Item {
         anchors.horizontalCenter:parent.horizontalCenter
         anchors.bottom:parent.bottom;anchors.bottomMargin:14
         spacing:4
-        Key {visible:!!rail.shell.player;glyph:"\ue405";selected:true;hint:rail.shell.title;onPressed:rail.shell.show("media")}
         Key {
             glyph:rail.shell.sink?.audio?.muted?"\ue04f":"\ue050"
             hint:"Volume  "+Math.round(100*(rail.shell.sink?.audio?.volume??0))+"%"

@@ -22,6 +22,13 @@ for key in stillwater "$a" "$b"; do
   grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
   [[ $(hyprctl monitors | grep reserved) == "$before" ]]
   $bin apps
+  for panel in switcher overview wallpapers notifications; do
+    $bin "$panel"
+    sleep .4
+    grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"
+    [[ $(hyprctl monitors | grep reserved) == "$before" ]]
+    qs ipc --pid "$pid" call island close
+  done
   qs ipc --pid "$pid" call island feature
   sleep .3
   grep -q "controls, pid: $pid" <<<"$(hyprctl layers)"

@@ -109,3 +109,89 @@ fn schedule() {
         false,
     );
 }
+
+#[test]
+fn island_settings_and_palette_modes() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    for field in [
+        "island=invalid",
+        "island_size=10",
+        "island_content=bad",
+        "island_motion=instant",
+        "color_mode=bad",
+    ] {
+        cli(
+            p,
+            &["edit", "stillwater", "--set", field, "--save-as", "invalid"],
+            false,
+        );
+    }
+    cli(
+        p,
+        &[
+            "edit",
+            "stillwater",
+            "--set",
+            "island=bottom",
+            "--set",
+            "island_size=115",
+            "--set",
+            "color_mode=automatic",
+            "--save-as",
+            "night",
+        ],
+        true,
+    );
+    let theme: serde_json::Value =
+        serde_json::from_slice(&fs::read(p.join("data/themes/night/theme.json")).unwrap()).unwrap();
+    assert_eq!(theme["island"], "bottom");
+    assert_eq!(theme["island_size"], 115);
+    assert_eq!(theme["color_mode"], "automatic");
+    assert_ne!(theme["palette"][0], "#081c28");
+    cli(p, &["sync"], false);
+}
+
+#[test]
+fn managed_themes_keep_external_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let state = p.join(".local/share/hytheme");
+    let generation = state.join("gen-test");
+    fs::create_dir_all(&generation).unwrap();
+    fs::write(
+        state.join("session.json"),
+        serde_json::json!({"stack":[generation]}).to_string(),
+    )
+    .unwrap();
+    let sync = |color: &str| {
+        fs::write(
+            generation.join("theme.json"),
+            serde_json::json!({"palette":["#010101","#202020","#fefefe",color,"#808080"]})
+                .to_string(),
+        )
+        .unwrap();
+        assert!(
+            Command::new(env!("CARGO_BIN_EXE_hytheme"))
+                .arg("sync")
+                .env("HOME", p)
+                .env_remove("HYTHEME_HOME")
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    sync("#123456");
+    let file = p.join(".t3/userdata/themes/hyprcus-desktop.json");
+    assert!(fs::read_to_string(&file).unwrap().contains("#123456"));
+    sync("#102030");
+    assert!(fs::read_to_string(&file).unwrap().contains("#102030"));
+    fs::write(&file, "external edit").unwrap();
+    sync("#654321");
+    assert_eq!(fs::read_to_string(file).unwrap(), "external edit");
+    assert!(
+        fs::read_to_string(p.join(".config/zed/themes/hyprcus-desktop.json"))
+            .unwrap()
+            .contains("#654321")
+    );
+}

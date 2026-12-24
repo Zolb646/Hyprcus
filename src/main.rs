@@ -1,5 +1,6 @@
 mod adapters;
 mod schedule;
+mod sync;
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Parser, Subcommand};
 use serde_json::{Value as V, json};
@@ -44,6 +45,12 @@ struct Cli {
 enum Action {
     /// Toggle the active shell’s searchable application launcher.
     Apps,
+    Switcher,
+    Sync,
+    Notifications,
+    Wallpapers,
+    Pictures,
+    Overview,
     Watch,
     Schedule {
         #[arg(long)]
@@ -175,7 +182,52 @@ fn main() -> Result<()> {
             workspace,
         } => return schedule::save(day, night, workspace),
         Launch { app, args } => return adapters::launch(app, args),
-        Apps => {
+        Pictures => {
+            let mut paths = std::collections::BTreeSet::new();
+            for key in model::list()? {
+                if let Ok(t) = model::load(&key)
+                    && t["wallpaper"] != ""
+                {
+                    paths.insert(model::wall(&t)?);
+                }
+            }
+            for dir in [
+                home().join("Pictures"),
+                home().join("Pictures/Wallpapers"),
+                home().join("Wallpapers"),
+                data().join("wallpapers"),
+                PathBuf::from("/usr/share/backgrounds"),
+            ] {
+                for entry in fs::read_dir(dir).into_iter().flatten().flatten().take(500) {
+                    let p = entry.path();
+                    if p.is_file()
+                        && matches!(
+                            p.extension()
+                                .and_then(|x| x.to_str())
+                                .unwrap_or("")
+                                .to_ascii_lowercase()
+                                .as_str(),
+                            "png" | "jpg" | "jpeg" | "webp"
+                        )
+                    {
+                        paths.insert(p);
+                    }
+                }
+            }
+            println!("{}", json!(paths))
+        }
+        Sync => {
+            let dir = session::current()?.context("Apply a theme first")?;
+            sync::refresh(Some(&dir), true)?
+        }
+        Apps | Switcher | Wallpapers | Overview | Notifications => {
+            let method = match cmd {
+                Switcher => "themes",
+                Notifications => "notifications",
+                Wallpapers => "walls",
+                Overview => "overview",
+                _ => "apps",
+            };
             let dir = session::current()?.context("Apply a theme first")?;
             let pid = fs::read_to_string(dir.join("pid"))?.parse::<u32>()?;
             ensure!(
@@ -185,7 +237,7 @@ fn main() -> Result<()> {
                 "Run hytheme resume first"
             );
             return Err(quickshell()
-                .args(["ipc", "--pid", &pid.to_string(), "call", "island", "apps"])
+                .args(["ipc", "--pid", &pid.to_string(), "call", "island", method])
                 .exec()
                 .into());
         }
@@ -317,7 +369,13 @@ fn main() -> Result<()> {
                 t["alpha"] = json!(1)
             }
             model::validate(&t)?;
-            if o.auto || matches!(cmd, Palette(_)) {
+            if o.auto {
+                t["color_mode"] = json!("automatic");
+            }
+            if o.auto
+                || matches!(cmd, Palette(_))
+                || (t["color_mode"] == "automatic" && t["wallpaper"] != "")
+            {
                 let rgb = image::open(model::wall(&t)?)?
                     .resize_exact(1, 1, image::imageops::FilterType::Triangle)
                     .to_rgb8();

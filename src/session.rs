@@ -90,7 +90,7 @@ fn stop(dir: &Path) {
 fn namespace(dir: &Path) -> String {
     format!("hyprcus-{}", dir.file_name().unwrap().to_string_lossy())
 }
-fn start(dir: &Path) -> Result<()> {
+fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     let tag = namespace(dir);
     let log = fs::File::create(dir.join("shell.log"))?;
     let mut launch = qs(&dir.join("shell.qml"))?;
@@ -104,8 +104,20 @@ fn start(dir: &Path) -> Result<()> {
             Ok(())
         });
     }
+    if let Some(old) = previous {
+        launch.env("HC_PREVIOUS", old.join("wall.png"));
+        launch.env(
+            "HC_SAME",
+            if fs::read(old.join("id"))? == fs::read(dir.join("id"))? {
+                "1"
+            } else {
+                "0"
+            },
+        );
+    }
     let mut proc = launch
         .env("HC_NS", &tag)
+        .env("HC_KEY", fs::read_to_string(dir.join("id"))?)
         .env("HC_THEME", fs::read_to_string(dir.join("theme.json"))?)
         .env("HC_WALL", dir.join("wall.png"))
         .stdin(Stdio::null())
@@ -179,7 +191,16 @@ pub fn switch(
         let p = temp.path();
         fs::write(p.join("hypr.conf"), fragment)?;
         verify(&p.join("hypr.conf"))?;
-        for name in ["Launcher.qml", "Dock.qml", "LakeBar.qml", "BoneRail.qml"] {
+        for name in [
+            "Launcher.qml",
+            "Dock.qml",
+            "LakeBar.qml",
+            "BoneRail.qml",
+            "Island.qml",
+            "Switcher.qml",
+            "Backdrop.qml",
+            "Inbox.qml",
+        ] {
             fs::copy(root().join("qml").join(name), p.join(name))?;
         }
         adapters::render(&t, p)?;
@@ -212,7 +233,7 @@ pub fn switch(
                 let dir = old.as_ref().context("No saved theme")?;
                 reload(Some(dir))?;
                 if !ipc("/layers")?.contains(&namespace(dir))
-                    && let Err(e) = start(dir)
+                    && let Err(e) = start(dir, None)
                 {
                     reload(None)?;
                     return Err(e);
@@ -230,7 +251,7 @@ pub fn switch(
     let result = (|| -> Result<()> {
         reload(target)?;
         if let Some(p) = target {
-            start(p)?
+            start(p, old.as_ref())?
         }
         let mut file = tempfile::NamedTempFile::new_in(data())?;
         serde_json::to_writer(&mut file, &s)?;
@@ -246,6 +267,9 @@ pub fn switch(
     }
     if let Some(p) = old {
         stop(&p)
+    }
+    if let Err(err) = sync::refresh(target.map(|p| p.as_path()), false) {
+        eprintln!("App sync skipped: {err}")
     }
     sync_panels();
     Ok(target.cloned())

@@ -33,7 +33,9 @@ Rectangle {
         const app=results[i]
         if(!app)return
         dismiss()
-        app.execute()
+        const adapter=({"foot":"foot","kitty":"kitty","com.mitchellh.ghostty":"ghostty"})[app.id.toLowerCase().replace(/\.desktop$/,"")]
+        if(adapter)Quickshell.execDetached([Quickshell.env("HC_BIN"),"launch",adapter])
+        else app.execute()
     }
     radius:24
     color:"#141720"

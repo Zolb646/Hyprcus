@@ -75,19 +75,9 @@ Rectangle {
         }
         ButtonArea {
             width:dateLabel.implicitWidth+22
-            hint:"Appearance"
-            onActivate:strip.shell.action("appearance")
+            hint:"Switch theme"
+            onActivate:strip.shell.show("themes")
             LabelText {id:dateLabel;text:Qt.formatDateTime(strip.now,strip.narrow?"HH:mm":"ddd, d MMM    HH:mm")}
-        }
-        ButtonArea {
-            visible:!!strip.shell.player
-            width:visible?(strip.narrow?36:202):0
-            hint:strip.shell.title
-            onActivate:strip.shell.show("media")
-            LabelText {
-                color:strip.shell.accent;width:parent.width-14
-                elide:Text.ElideRight;text:strip.narrow?"♫":"♫   "+strip.shell.title
-            }
         }
         ButtonArea {
             width:status.implicitWidth+22

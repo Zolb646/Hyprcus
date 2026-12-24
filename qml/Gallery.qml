@@ -73,7 +73,7 @@ FloatingWindow {
     Process {
         id:extract
         property string image
-        stdout:StdioCollector {onStreamFinished:if(text && extract.image===win.theme.wallpaper)win.setField("palette",JSON.parse(text))}
+        stdout:StdioCollector {onStreamFinished:if(text && win.theme.color_mode==="automatic" && extract.image===win.theme.wallpaper)win.setField("palette",JSON.parse(text))}
         stderr:StdioCollector {onStreamFinished:if(text)win.status=text}
     }
     Process {
@@ -90,7 +90,7 @@ FloatingWindow {
                 if(!rgb||rgb.length<3)return
                 const colors=win.theme.palette.slice()
                 colors[chooser.slot]="#"+rgb.slice(0,3).map(n=>Number(n).toString(16).padStart(2,"0")).join("")
-                win.setField("palette",colors)
+                win.setField("color_mode","custom");win.setField("palette",colors)
             }
         }}
         property int slot:0
@@ -191,13 +191,15 @@ FloatingWindow {
                         }
                     }
                     RowLayout {
+                        Action {caption:"Custom";primary:win.theme?.color_mode==="custom";onFired:win.setField("color_mode","custom")}
                         Action {caption:"Wallpaper…";onFired:chooser.choose("wall",["--file-selection","--file-filter=Images | *.png *.jpg *.jpeg *.webp"])}
-                        Action {caption:"Extract";visible:!!win.theme?.wallpaper;enabled:!extract.running;onFired:{
+                        Action {caption:"Automatic";primary:win.theme?.color_mode==="automatic";visible:!!win.theme?.wallpaper;enabled:!extract.running;onFired:{
+                            win.setField("color_mode","automatic")
                             extract.image=win.theme.wallpaper
                             extract.command=[win.bin,"palette",win.rows[win.index].key,"--wallpaper",extract.image]
                             extract.running=true
                         }}
-                        Action {caption:"Original";onFired:win.select(win.index)}
+                        Action {caption:"Original";primary:win.theme?.color_mode==="original";onFired:{win.setField("color_mode","original");win.setField("palette",win.rows[win.index].theme.palette)}}
                         Copy {visible:win.width>1000;Layout.fillWidth:true; horizontalAlignment:Text.AlignRight;text:(win.theme?.layout??"")+"   /   "+(win.theme?.edge??"");color:win.muted}
                     }
                 }
@@ -217,7 +219,7 @@ FloatingWindow {
                             Column {
                                 id:fields;width:parent.width;spacing:10
                                 Repeater {
-                                    model:win.tab===0?[["active",.5,1],["inactive",.4,1],["rounding",0,44],["border",0,10],["gap",0,32],["outer",0,60],["blur",0,16],["shadow",0,48],["speed",0,12],["angle",0,360]]:win.tab===1?[["alpha",.35,1],["margin",0,35],["height",26,68],["radius",0,36],["workspace_count",1,10]]:[]
+                                    model:win.tab===0?[["active",.5,1],["inactive",.4,1],["rounding",0,44],["border",0,10],["gap",0,32],["outer",0,60],["blur",0,16],["shadow",0,48],["speed",0,12],["angle",0,360]]:win.tab===1?[["island_size",75,125],["alpha",.35,1],["margin",0,35],["height",26,68],["radius",0,36],["workspace_count",1,10]]:[]
                                     delegate:RowLayout {
                                         required property var modelData
                                         width:fields.width;height:36
@@ -234,7 +236,7 @@ FloatingWindow {
                                     }
                                 }
                                 Repeater {
-                                    model:win.tab===1?[["edge","top","left","right","bottom"],["dock","off","bottom","left","right"],["layout","master","dwindle"],["motion","slide","slidevert","fade","slidefade"],["indicator","dots","numbers","lines"],["desktop","none","media","stats","clock"]]:[]
+                                    model:win.tab===1?[["island","top","left","right","bottom","off"],["island_motion","spring","smooth","off"],["island_content","all","media","levels"],["edge","top","left","right","bottom"],["dock","off","bottom","left","right"],["layout","master","dwindle"],["motion","slide","slidevert","fade","slidefade"],["indicator","dots","numbers","lines"],["desktop","none","media","stats","clock"]]:[]
                                     RowLayout {
                                         required property var modelData
                                         width:fields.width

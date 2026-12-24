@@ -2,7 +2,7 @@
 
 A Rust CLI and desktop appearance editor built with Quickshell and Qt 6 for Hyprland 0.53.x. Experimental. Switch layouts, controls, animations, palettes and wallpapers in one local transaction.
 
-Stillwater pairs an original mountain lake illustration with a single floating bar. Click the sunset for apps, the date for appearance and the speaker for controls. Playback adds a track button. Run `hytheme apply stillwater` to activate it.
+Stillwater pairs an original mountain lake illustration with a single floating bar. Click the sunset for apps, the date for quick switching and the speaker for controls. Playback expands a separate, masked media surface. Run `hytheme apply stillwater` to activate it.
 
 ![Stillwater on Hyprland](previews/stillwater.png)
 
@@ -20,7 +20,7 @@ The installer builds a release binary, links `~/.local/bin/hytheme` and register
 
 **Start with sandbox** if you use Waybar, Islet or another shell. It opens a nested compositor and a gallery with disposable theme storage. Close the nested window to exit. Export wanted presets before leaving. The nested session isolates appearance and IPC, but apps still have your user privileges and may access your home and hardware. Avoid lock, brightness and audio tests there. Use one session per data directory.
 
-Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. Use the color buttons or choose an image, then Extract. Windows and Shell expose geometry and layout. Details accepts typed values and JSON lists. Save as creates an independent preset with a fresh lowercase ID. Ctrl+P tries the current edits for ten seconds. Ctrl+Enter applies them and Ctrl+Z rolls back a switch. Original reloads the selected preset. Reset removes the overlay and clears the undo stack.
+Run `hytheme gallery` for your actual session. Pick a row with the arrow keys. Use the color buttons or choose an image, then Automatic. Windows and Shell expose geometry and layout. Details accepts typed values and JSON lists. Save as creates an independent preset with a fresh lowercase ID. Ctrl+P tries the current edits for ten seconds. Ctrl+Enter applies them and Ctrl+Z rolls back a switch. Original reloads the selected preset. Reset removes the overlay and clears the undo stack.
 
 ## Applications
 
@@ -28,7 +28,11 @@ Run `hytheme apps` with a native theme active or click the dock grid. Type a nam
 
 ## Switching themes
 
-Open Themes in the bar to switch between saved themes. Media controls appear during active playback.
+With a theme active, run `hytheme switcher` for quick search or `hytheme overview` for a full-screen gallery. Use arrows and Enter to select, Escape to cancel, and Customize to edit the highlighted preset. The wallpaper changes with a circular reveal when switching presets and a diagonal wipe within a preset. Set speed to zero for instant changes.
+
+`hytheme wallpapers` searches theme images, Pictures, Pictures/Wallpapers, Wallpapers, the Hytheme data directory's wallpapers folder and /usr/share/backgrounds. Original uses the saved colors, Automatic samples the image, and Custom keeps the current palette. Edit individual swatches in the gallery. Use Save as for a reusable preset. Applying a wallpaper changes the session without rewriting the source theme.
+
+Hover over active playback for transport buttons. Click the title to expand, middle-click to toggle playback, or right-click to switch themes. Paused playback keeps the artwork until the player closes. With no art, the pause symbol replaces it. The Shell tab in `hytheme gallery` controls placement, scale, motion and content. A volume change uses PipeWire. Brightness helpers can write `Brightness 65%` to `$XDG_RUNTIME_DIR/hyprcus-brightness`. The history drawer (`hytheme notifications`) reads Mako history using busctl and does not replace your notification daemon.
 
 ## Dependencies and scope
 
@@ -71,11 +75,21 @@ The optional foreground watcher listens for workspace changes and rechecks local
 Switching reloads the on-disk Hyprland config, then sources a verified appearance fragment. This can run existing `exec` directives again and clear other runtime-only changes. Check your config first. No keybinding, monitor or input directives are generated. Existing panels and daemons are left running and may overlap. The shell targets one compositor-selected output. A manual reload clears overrides. Run `hytheme resume` to reapply the saved generation after reload or login. Optional bindings for Hyprland 0.53, if unused:
 
 ```ini
-bind = SUPER CTRL, U, exec, ~/.local/bin/hytheme gallery
+bind = SUPER CTRL, U, exec, ~/.local/bin/hytheme switcher
+bind = SUPER SHIFT, U, exec, ~/.local/bin/hytheme overview
+bind = SUPER ALT, U, exec, ~/.local/bin/hytheme wallpapers
+bind = SUPER ALT, N, exec, ~/.local/bin/hytheme notifications
 bind = SUPER CTRL, N, exec, ~/.local/bin/hytheme next
 ```
 
 ### Application adapters
+
+The integrated launcher routes Foot, Kitty and Ghostty desktop entries through generated profiles. Existing terminals keep their original colors.
+
+Optional: `hytheme sync` registers a **Hyprcus Desktop** palette for T3 Code, Zed, VS Code (local color theme extension) and Chrome (theme manifest in `~/.local/share/hytheme/chrome`). Run once with a theme active. It creates files even for absent apps. Select the theme in each editor once. Chrome requires manual installation/reloading. Discord is unsupported. Updating the palette files does not guarantee that a running app will reload them.
+
+Sync runs after successful switches including preview and rollback, separately from the compositor transaction. A failed app update does not roll back the desktop. Hyprcus skips externally modified files. Reset removes unchanged generated files or restores the initial matching copy. The snapshots live in `~/.local/share/hytheme/app-sync`. Sandboxes cannot register integrations.
+
 
 Quickshell draws a wallpaper on the background layer. Existing wallpaper services may cover it. The shell handles workspace navigation, app search, quick controls, a media panel, desktop widgets. Optional helpers include wpctl, brightnessctl, playerctl, swaync-client and makoctl. It leaves the notification bus to the installed daemon. Hardware key events outside the shell do not generate its OSD.
 

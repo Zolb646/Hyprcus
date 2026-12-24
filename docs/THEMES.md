@@ -30,3 +30,15 @@ See [the schema and defaults](../src/schema.json) for exact ranges. Unknown fiel
 - Shell geometry uses edge, height, margin, radius and alpha. Modules contains three ordered groups for start, center and end. Available unique items are apps, workspaces, title, clock, island, sound, light, battery, settings, monitor, media and alerts. Include a way to open settings. The island opens the player. Workspace_count is spelled `workspace_count` and ranges from 1 to 10. Indicator selects numbers, dots or lines.
 - Dock accepts off, left, right or bottom. Pins orders apps, terminal, files, media, settings and appearance. Quick orders volume, brightness, media, appearance, next and apps. Desktop selects clock, stats, media or none. Launcher uses list or grid. Panel and lock choose left, center or right. Notification uses a corner, osd an upper or lower edge. Hover uses fill or outline. Transition uses fade or slide. Pattern selects any built-in wallpaper design.
 - To customize at the command line use repeated `--set KEY=JSON` flags. Plain text is accepted for string fields. For example `hytheme edit retro --set 'pins=["files","apps"]' --set edge=bottom --save-as pocket`. Save under a new ID to keep the old preset.
+
+## Island and wallpaper settings
+
+| Key | Accepted values | Default |
+| --- | --- | --- |
+| island | top, left, right, bottom, off | top |
+| island_size | 75–125 (integer percent) | 100 |
+| island_motion | spring, smooth, off | spring |
+| island_content | all, media, levels | all |
+| color_mode | original, automatic, custom | original |
+
+These fields are optional for v1 packages. The native shell owns one island per session. Keep this surface separate from a theme's persistent bar and avoid adding a second media button. The idle state is hidden.
