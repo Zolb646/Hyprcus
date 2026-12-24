@@ -5,7 +5,7 @@
 ![Switching themes from the island while the desktop and Zed change color](previews/demo.gif)
 
 - **One switch changes everything.** Wallpaper, bar, borders, launcher and terminal profiles change together. Zed, VS Code, T3 Code and Chrome can [follow too](docs/USAGE.md#application-adapters).
-- **An island instead of a bar.** It rests as a clock, shows what is playing and opens into controls, apps, notifications and themes. Scroll and click to switch themes without moving the pointer.
+- **An island instead of a bar.** It sits on any edge of the screen, rests as a small black shape, shows what is playing and opens into controls, apps, notifications and themes. Scroll and click to switch themes without moving the pointer.
 - **Themes from any image.** Hyprcus samples a readable palette from your wallpaper. Change the rest in a gallery that previews itself.
 
 Your Hyprland config is never edited, and `hytheme reset` brings your old look back.

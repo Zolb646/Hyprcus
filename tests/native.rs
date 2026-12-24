@@ -264,6 +264,50 @@ fn create_from_wallpaper() {
 }
 
 #[test]
+fn notch_edges() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let theme = |key: &str| {
+        let rows: serde_json::Value = serde_json::from_str(&cli(p, &["catalog"], true)).unwrap();
+        let rows = rows.as_array().unwrap();
+        rows.iter().find(|x| x["key"] == key).unwrap()["theme"].clone()
+    };
+    cli(p, &["create", "plain"], true);
+    assert_eq!(theme("plain")["edge"], "top");
+    for edge in ["top", "bottom", "left", "right"] {
+        let set = format!("edge={edge}");
+        let (made, edited) = (format!("made-{edge}"), format!("edited-{edge}"));
+        cli(p, &["create", &made, "--set", &set], true);
+        cli(
+            p,
+            &["edit", "plain", "--set", &set, "--save-as", &edited],
+            true,
+        );
+        for key in [made, edited] {
+            assert_eq!(theme(&key)["edge"], edge);
+            assert_eq!(theme(&key)["shell"], "notch");
+        }
+    }
+    cli(p, &["create", "bad", "--set", "edge=middle"], false);
+    cli(p, &["create", "bad", "--set", "side=left"], false);
+    cli(
+        p,
+        &["edit", "plain", "--set", "edge=middle", "--save-as", "bad"],
+        false,
+    );
+    // A package written before notches could move has no edge and stays at the top.
+    let old = p.join("old");
+    fs::create_dir(&old).unwrap();
+    fs::write(
+        old.join("theme.json"),
+        r#"{"version":1,"name":"Old","shell":"notch"}"#,
+    )
+    .unwrap();
+    cli(p, &["import", "old"], true);
+    assert_eq!(theme("old")["edge"], "top");
+}
+
+#[test]
 fn interface_colors_come_from_the_theme() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
     for file in fs::read_dir(dir).unwrap() {

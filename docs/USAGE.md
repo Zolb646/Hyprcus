@@ -18,7 +18,7 @@ Run `hytheme gallery` for your actual session. The window is the preview: it sho
 
 ## Notch
 
-Themes made with `hytheme create` or **New from wallpaper** use one notch at the top center instead of a bar. At rest it shows only the time. While music plays it adds the cover and bars that follow the sound, and the battery appears when it is low or charging. Hover for the date and battery, or for the song and its buttons. It grows into controls, apps, playback, themes, wallpapers and notifications. Click it for playback while music plays and for controls otherwise, right-click for themes, middle-click to toggle playback and scroll to change the volume. In the theme and wallpaper strips, scroll to browse and click to apply without moving the pointer; right-click or Tab swaps between the two, arrows and Enter work too, and Up and Down choose the colors for a wallpaper. Escape or an outside click closes it. Existing themes keep their bar. Choose Notch, Top bar or Left rail in the gallery, or set `shell` to `notch` or `classic`.
+Themes made with `hytheme create` or **New from wallpaper** use one notch in the middle of a screen edge instead of a bar. It starts at the top. Choose Top, Bottom, Left or Right under Notch in the gallery, or set `edge`, to move it. Workspaces and the current app sit at one end of that edge, and Wi-Fi, sound, battery and the clock at the other. At rest the notch is a small black shape. While music plays it shows the cover and bars that follow the sound, and it shows the battery when it is low or charging. Hover for the date and battery, or for the song and its buttons. It grows into controls, apps, playback, themes, wallpapers and notifications. Click it for playback while music plays and for controls otherwise, right-click for themes, middle-click to toggle playback and scroll to change the volume. In the theme and wallpaper strips, scroll to browse and click to apply without moving the pointer; right-click or Tab swaps between the two, arrows and Enter work too, and Up and Down choose the colors for a wallpaper. Escape or an outside click closes it. Existing themes keep their bar. Choose Notch, Top bar or Left rail in the gallery, or set `shell` to `notch` or `classic`.
 
 ## Applications
 
@@ -43,6 +43,7 @@ Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Co
 ```sh
 hytheme create studio
 hytheme create hills --wallpaper ~/Pictures/hills.jpg
+hytheme create shore --wallpaper ~/Pictures/shore.jpg --set edge=left
 hytheme duplicate studio evening
 hytheme list
 hytheme doctor

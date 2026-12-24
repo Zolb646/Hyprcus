@@ -3,6 +3,7 @@
   "blur": 8,
   "border": 1,
   "description": "Landscape with the Rosenberg, Caspar David Friedrich",
+  "edge": "left",
   "font": "Noto Serif Display",
   "gap": 12,
   "indicator": "lines",
