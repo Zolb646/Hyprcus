@@ -38,7 +38,7 @@ PanelWindow {
     property var deckSize: [560,320]
     Binding {target:win;property:"deckSize";value:deck.wanted;when:win.open;restoreMode:Binding.RestoreNone}
     readonly property var sizes: ({
-        rest:vertical?[42,playing?92:power?84:108]:[playing?148:power?128:120,32],
+        rest:vertical?[44,playing?92:power?84:108]:[playing?148:power?128:120,32],
         glance:vertical?[184,glance.implicitHeight+44]:[380,84],
         song:vertical?[204,tall.implicitHeight+34]:[430,96],
         level:vertical?[52,236]:[280,44],
@@ -68,23 +68,23 @@ PanelWindow {
     Region {id:whole;item:everything}
     Region {
         id:parts;item:body
-        Region {item:first.clear?first:null}
-        Region {item:last.clear?last:null}
+        Region {item:win.clear?first:null}
+        Region {item:win.clear?last:null}
     }
     Item {id:everything;anchors.fill:parent}
     MouseArea {
         anchors.fill:parent;enabled:win.open;onClicked:win.shell.panel=""
         onWheel:e=>deck.browse(e)
     }
+    // On a short edge the island needs the room of the ends, so they step aside, always as a pair.
+    readonly property bool clear: 28+(vertical?Math.max(first.height,last.height):Math.max(first.width,last.width))
+        <(vertical?height-Math.min(size[1],height-16):width-Math.min(size[0],width-16))/2
     component End: Ends {
-        // On a short edge the island needs the room of the ends, so they step aside.
-        readonly property bool clear:win.vertical?height+22<(win.height-Math.min(win.size[1],win.height-16))/2
-            :width+22<(win.width-Math.min(win.size[0],win.width-16))/2
         shell:win.shell;look:win.look;now:win.now
         width:implicitWidth;height:implicitHeight
         x:win.vertical?(win.far?win.width-width:0):finish?win.width-width:0
         y:win.vertical?(finish?win.height-height:0):win.far?win.height-height:0
-        opacity:clear?1:0;visible:opacity>0;enabled:clear
+        opacity:win.clear?1:0;visible:opacity>0;enabled:win.clear
         Behavior on opacity {NumberAnimation {duration:win.look.pace*.5;easing.type:Easing.OutCubic}}
     }
     End {id:first}

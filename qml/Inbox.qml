@@ -51,6 +51,15 @@ Rectangle {
         ListView {
             id:list
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:10;clip:true
+            // Older entries fade into the island instead of being cut in the middle of a line.
+            Rectangle {
+                parent:list;z:1;visible:inbox.embedded&&!list.atYEnd
+                anchors.bottom:parent.bottom;width:parent.width;height:56
+                gradient:Gradient {
+                    GradientStop {position:0;color:Qt.alpha(inbox.look.bg,0)}
+                    GradientStop {position:1;color:inbox.look.bg}
+                }
+            }
             model:inbox.notices
             Note {
                 visible:!parent.count;text:inbox.message;opacity:.72

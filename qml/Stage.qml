@@ -81,7 +81,7 @@ Item {
             return ["right","bottom"].includes(stage.theme.edge)?room-size-gap:gap
         }
         rotation:({right:90,bottom:180,left:270})[stage.theme.edge]??0
-        Lump {anchors.horizontalCenter:parent.horizontalCenter;width:stage.side?108:120;height:stage.side?42:32}
+        Lump {anchors.horizontalCenter:parent.horizontalCenter;width:stage.side?108:120;height:stage.side?44:32}
         Lump {width:stage.side?first.height+28:first.width+32;height:stage.thick;x:skin.swapped?parent.width-width:0}
         Lump {width:stage.side?last.height+28:last.width+32;height:stage.thick;x:skin.swapped?0:parent.width-width}
     }

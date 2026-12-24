@@ -23,10 +23,20 @@ Item {
         : Math.max(film.width-total,Math.min(0,film.width/2-wide/2-index*(slice+gap)))
     readonly property real wantedWidth: Math.max(620,Math.min(920,wide+(view.items.length-1)*(slice+gap)+40))
     readonly property real wantedHeight: 20+tall+66+(view.walls?38:0)
-    function open() { query.clear(); index=0; query.forceActiveFocus() }
+    // Where the pointer rested when the strip opened or was last browsed. While it stays there a click
+    // means the selected picture, even when a slice has slid under it, as on the side edges.
+    property var rest: null
+    readonly property bool resting: {
+        const p=pointer.point.scenePosition
+        return !pointer.hovered||!rest||Math.hypot(p.x-rest.x,p.y-rest.y)<8
+    }
+    HoverHandler {id:pointer;onHoveredChanged:if(hovered&&!strip.rest)strip.settle()}
+    function settle() { rest=pointer.hovered?Qt.point(pointer.point.scenePosition.x,pointer.point.scenePosition.y):null }
+    function open() { settle(); query.clear(); index=0; query.forceActiveFocus() }
     function step(n) { if(count)index=Math.max(0,Math.min(count-1,index+n)) }
     property real travel: 0
     function browse(wheel) {
+        settle()
         travel+=wheel.angleDelta.y||wheel.angleDelta.x
         if(Math.abs(travel)>=120){step(travel>0?-1:1);travel=0}
     }
@@ -72,11 +82,11 @@ Item {
                 }
                 Rectangle {
                     anchors.fill:parent;color:strip.look.bg
-                    opacity:!frame.away||over.hovered?0:Math.min(.7,.28+Math.abs(frame.away)*.09)
+                    opacity:!frame.away||over.hovered&&!strip.resting?0:Math.min(.7,.28+Math.abs(frame.away)*.09)
                     Behavior on opacity {NumberAnimation {duration:strip.look.pace*.6}}
                 }
                 HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
-                MouseArea {anchors.fill:parent;onClicked:{strip.index=frame.index;strip.view.apply()}}
+                MouseArea {anchors.fill:parent;onClicked:{if(!strip.resting)strip.index=frame.index;strip.view.apply()}}
             }
         }
         Text {

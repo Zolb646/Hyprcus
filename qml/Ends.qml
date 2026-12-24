@@ -33,7 +33,7 @@ Item {
     // One outline for every corner of the screen: a runs along the edge from the corner, d into the screen.
     // Both concave ears lie outside the item, so they take no clicks.
     function outline() {
-        const l=reach,d=depth,e=10,r=look.round<4?4:14
+        const l=reach,d=depth,e=14,r=look.round<4?4:16
         const at=(a,b)=>{
             const s=finish?l-a:a,t=far?d-b:b
             return vertical?t+" "+s:s+" "+t
