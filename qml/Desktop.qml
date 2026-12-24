@@ -19,7 +19,7 @@ ShellRoot {
     readonly property color bg: t.palette[0]
     readonly property color fg: t.palette[2]
     readonly property color accent: t.palette[3]
-    readonly property string edge: notch?"top":t.edge
+    readonly property string edge: t.edge??"top"
     readonly property bool vertical: ["left","right"].includes(edge)
     readonly property string style: t.pattern
     property var lastPlayed:null
@@ -278,9 +278,11 @@ ShellRoot {
         WlrLayershell.namespace:root.ns+"-bar"
         color:"transparent"
         anchors {left:root.edge!=="right";right:root.edge!=="left";top:root.edge!=="bottom";bottom:root.edge!=="top"}
-        margins {top:root.notch?0:root.t.margin;bottom:root.t.margin;left:root.t.margin;right:root.t.margin}
-        implicitWidth:root.vertical?Math.max(bar.bone?44:72,root.t.height):1
-        implicitHeight:root.notch?30:root.vertical?1:Math.max(40,root.t.height)
+        // Notch themes only reserve a strip here; the island and its ends are drawn in their own window.
+        readonly property int gap:root.notch?0:root.t.margin
+        margins {top:bar.gap;bottom:bar.gap;left:bar.gap;right:bar.gap}
+        implicitWidth:root.vertical?root.notch?46:Math.max(bar.bone?44:72,root.t.height):1
+        implicitHeight:root.vertical?1:root.notch?34:Math.max(40,root.t.height)
         Repeater {
             model:root.notch||bar.lake||bar.bone?[]:root.t.modules
             Group {

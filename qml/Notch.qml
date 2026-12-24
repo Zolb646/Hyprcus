@@ -1,13 +1,12 @@
 import QtQuick
 import QtQuick.Effects
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.UPower
 import Quickshell.Wayland
 import Quickshell.Widgets
 
-// A small black island at the top center. It rests as a clock, leans out on hover
-// and for short events, and grows into every panel on click.
+// A small black island in the middle of one screen edge. It rests as a plain capsule, leans out on
+// hover and for short events, and opens into the deck on click. Two quiet ends share its edge.
 PanelWindow {
     id: win
     required property var shell
@@ -15,6 +14,10 @@ PanelWindow {
     required property date now
     readonly property var t: shell.t
     readonly property Look look: Look {theme:win.shell.look.island(win.t)}
+    readonly property string edge: shell.edge
+    readonly property bool vertical: shell.vertical
+    // The edge is the far side of the window: positions count back from there.
+    readonly property bool far: edge==="bottom"||edge==="right"
     readonly property var player: shell.player
     readonly property bool playing: !!shell.playing
     readonly property var battery: UPower.displayDevice
@@ -22,35 +25,27 @@ PanelWindow {
     readonly property real charge: battery?.percentage??0
     readonly property bool plugged: [UPowerDeviceState.Charging,UPowerDeviceState.FullyCharged,UPowerDeviceState.PendingCharge].includes(battery?.state)
     readonly property bool warn: cell&&!plugged&&charge<.16
+    // A full battery on the charger is not news.
+    readonly property bool power: cell&&(warn||battery.state===UPowerDeviceState.Charging)
     readonly property bool open: shell.panel!==""
     readonly property bool level: !open&&!!levels.level
-    readonly property bool picking: ["themes","walls","overview"].includes(shell.panel)
     property bool peek: false
     property bool flash: false
-    readonly property string face: open?(picking?"pick":["apps","notifications","media"].includes(shell.panel)?shell.panel:"controls")
-        :level?"level":peek||flash?(player?"song":"glance"):"rest"
-    // Kept once opened: the application list is slow to build.
-    property bool appsUsed:false
-    onFaceChanged:if(face==="apps")appsUsed=true
+    readonly property string face: open?"deck":level?"level":peek||flash?(player?"song":"glance"):"rest"
     onOpenChanged:{peek=false;flash=false;intent.stop()}
-    readonly property color skin: (face==="pick"&&pick.item?pick.item.look:look).bg
+    readonly property color skin: (open?deck.look:look).bg
+    // The deck may already point at another page while it fades out, so its last open size is kept.
+    property var deckSize: [560,320]
+    Binding {target:win;property:"deckSize";value:deck.wanted;when:win.open;restoreMode:Binding.RestoreNone}
     readonly property var sizes: ({
-        rest:[rest.width,32],
-        glance:[380,84],
-        song:[430,96],
-        level:[280,44],
-        controls:[440,controls.implicitHeight+38],
-        media:[480,media.implicitHeight+38],
-        apps:[660,430],
-        notifications:[440,Math.min(560,height-80,inbox.item?.wanted??116)],
-        pick:pick.item?.wanted??[620,284]
+        rest:vertical?[42,playing?92:power?84:108]:[playing?148:power?128:120,32],
+        glance:vertical?[184,glance.implicitHeight+44]:[380,84],
+        song:vertical?[204,tall.implicitHeight+34]:[430,96],
+        level:vertical?[52,236]:[280,44],
+        deck:deckSize
     })
     readonly property var size: sizes[face]
-    function open_() {
-        if(apps.item&&shell.panel==="apps")apps.item.open()
-        else if(pick.item&&picking)pick.item.open()
-        else body.forceActiveFocus()
-    }
+    function open_() {deck.open()}
     // A new song leans out for a moment. The first one after startup does not.
     property string heard
     readonly property string song: playing?shell.title:""
@@ -69,12 +64,31 @@ PanelWindow {
     // The top layer sits below fullscreen windows; panels and levels rise above them.
     WlrLayershell.layer:open||level?WlrLayer.Overlay:WlrLayer.Top
     WlrLayershell.keyboardFocus:open&&!shell.byHover?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None
-    mask:Region {item:win.open?everything:body}
+    mask:open?whole:parts
+    Region {id:whole;item:everything}
+    Region {
+        id:parts;item:body
+        Region {item:first.clear?first:null}
+        Region {item:last.clear?last:null}
+    }
     Item {id:everything;anchors.fill:parent}
     MouseArea {
         anchors.fill:parent;enabled:win.open;onClicked:win.shell.panel=""
-        onWheel:e=>{if(win.picking)pick.item?.browse(e)}
+        onWheel:e=>deck.browse(e)
     }
+    component End: Ends {
+        // On a short edge the island needs the room of the ends, so they step aside.
+        readonly property bool clear:win.vertical?height+22<(win.height-Math.min(win.size[1],win.height-16))/2
+            :width+22<(win.width-Math.min(win.size[0],win.width-16))/2
+        shell:win.shell;look:win.look;now:win.now
+        width:implicitWidth;height:implicitHeight
+        x:win.vertical?(win.far?win.width-width:0):finish?win.width-width:0
+        y:win.vertical?(finish?win.height-height:0):win.far?win.height-height:0
+        opacity:clear?1:0;visible:opacity>0;enabled:clear
+        Behavior on opacity {NumberAnimation {duration:win.look.pace*.5;easing.type:Easing.OutCubic}}
+    }
+    End {id:first}
+    End {id:last;finish:true}
     component Word: Text {
         color:win.look.ink;font.family:win.look.family;font.pixelSize:14;font.weight:600
         textFormat:Text.PlainText;elide:Text.ElideRight
@@ -85,11 +99,13 @@ PanelWindow {
         id:page
         required property string name
         readonly property bool shown:win.face===name
-        anchors.horizontalCenter:parent.horizontalCenter
         width:Math.min(win.sizes[name][0],win.width-16);height:Math.min(win.sizes[name][1],win.height-16)
+        // Pinned to the screen edge, centered along it.
+        x:win.vertical?(win.far?parent.width-width:0):(parent.width-width)/2
+        y:win.vertical?(parent.height-height)/2:win.far?parent.height-height:0
         opacity:shown?1:0
         scale:shown?1:.94
-        transformOrigin:Item.Top
+        transformOrigin:({top:Item.Top,bottom:Item.Bottom,left:Item.Left,right:Item.Right})[win.edge]
         visible:opacity>0
         enabled:shown
         layer.enabled:opacity>0&&opacity<1
@@ -105,18 +121,9 @@ PanelWindow {
     component Cover: ClippingRectangle {
         id:cover
         property real side
-        implicitWidth:side;implicitHeight:side;radius:side*.24;color:win.look.raised
+        width:side;height:side;radius:Math.min(16,side*.24);color:win.look.raised
         Sign {anchors.centerIn:parent;text:"\ue405";font.pixelSize:cover.side*.5;color:win.look.accent}
-        Image {anchors.fill:parent;source:win.player?.trackArtUrl??"";sourceSize.width:256;fillMode:Image.PreserveAspectCrop;asynchronous:true}
-    }
-    component Bars: Loader {
-        property real tall:16
-        property int count:5
-        property bool wanted:false
-        Component.onCompleted:setSource("Meter.qml",{
-            node:Qt.binding(()=>win.shell.sink),live:Qt.binding(()=>wanted&&win.playing),
-            tint:Qt.binding(()=>win.look.accent),tall:tall,count:count
-        })
+        Image {anchors.fill:parent;source:win.player?.trackArtUrl??"";sourceSize.width:384;fillMode:Image.PreserveAspectCrop;asynchronous:true}
     }
     component Battery: Row {
         spacing:2
@@ -126,57 +133,58 @@ PanelWindow {
         }
         Rectangle {anchors.verticalCenter:parent.verticalCenter;width:2;height:5;radius:1;color:Qt.alpha(win.look.ink,.45)}
     }
-    component Nav: RowLayout {
-        id:nav
-        property string at
-        spacing:4
-        Repeater {
-            model:[["controls","\ue429","Controls"],["media","\ue405","Now playing"],["apps","\ue5c3","Apps"],["themes","\ue40a","Themes"],["walls","\ue3f4","Wallpapers"],["notifications","\ue7f4","Notifications"]]
-            Rectangle {
-                id:stop
-                required property var modelData
-                readonly property bool here:nav.at===modelData[0]
-                visible:modelData[0]!=="media"||!!win.player
-                implicitWidth:40;implicitHeight:32;radius:16
-                color:here?win.look.raised:over.hovered?win.look.wash:"transparent"
-                Accessible.role:Accessible.Button
-                Accessible.name:modelData[2]
-                Sign {anchors.centerIn:parent;text:stop.modelData[1];color:stop.here?win.look.accent:over.hovered?win.look.ink:win.look.muted}
-                HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
-                TapHandler {onTapped:win.shell.show(stop.modelData[0])}
-            }
-        }
-        Item {Layout.fillWidth:true}
-        Word {text:Qt.formatDateTime(win.now,"HH:mm");font.pixelSize:15;Layout.rightMargin:4}
+    component Key: Rectangle {
+        id:key
+        required property string glyph
+        property bool main:false
+        signal pressed()
+        width:main?44:36;height:width;radius:width/2;anchors.verticalCenter:parent?.verticalCenter
+        color:main?win.look.accent:over.hovered?win.look.wash:"transparent"
+        Sign {anchors.centerIn:parent;text:key.glyph;font.pixelSize:24;color:key.main?win.look.onAccent:win.look.ink}
+        HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
+        TapHandler {onTapped:key.pressed()}
     }
     RectangularShadow {
-        anchors.fill:body;radius:body.bottomLeftRadius
-        offset.y:win.open?14:4;blur:win.open?46:18;spread:win.open?-4:0
+        readonly property real drop:(win.open?14:4)*(win.far?-1:1)
+        anchors.fill:body;radius:body.round
+        offset:win.vertical?Qt.vector2d(drop,0):Qt.vector2d(0,drop)
+        blur:win.open?46:18;spread:win.open?-4:0
         color:Qt.rgba(0,0,0,win.open?.55:.3)
     }
-    Ear {fill:body.color;anchors.right:body.left}
-    Ear {fill:body.color;anchors.left:body.right;flip:true}
+    component Corner: Ear {
+        fill:body.color;edge:win.edge
+        x:win.vertical?(win.far?win.width-width:0):after?body.x+body.width:body.x-width
+        y:win.vertical?(after?body.y+body.height:body.y-height):win.far?win.height-height:0
+    }
+    Corner {}
+    Corner {after:true}
     Rectangle {
         id:body
-        anchors.horizontalCenter:parent.horizontalCenter
+        x:win.vertical?(win.far?parent.width-width:0):(parent.width-width)/2
+        y:win.vertical?(parent.height-height)/2:win.far?parent.height-height:0
         width:Math.min(win.size[0],win.width-16);height:Math.min(win.size[1],win.height-16)
         color:win.skin
-        bottomLeftRadius:win.t.radius<4?4:win.open?32:win.face==="rest"?16:win.face==="level"?22:28
-        bottomRightRadius:bottomLeftRadius
+        // Only the corners away from the screen edge are round.
+        property real round:win.t.radius<4?4:win.open?32:win.face==="rest"?16:win.face==="level"?22:28
+        topLeftRadius:win.far?round:0
+        topRightRadius:["bottom","left"].includes(win.edge)?round:0
+        bottomLeftRadius:["top","right"].includes(win.edge)?round:0
+        bottomRightRadius:win.far?0:round
         clip:true
         focus:true
         Keys.onEscapePressed:win.shell.panel=""
         HoverHandler {id:near;onHoveredChanged:intent.restart()}
         Behavior on color {ColorAnimation {duration:win.look.pace}}
         // Big panels settle faster: the same spring on a longer way would swing too far.
-        Behavior on width {enabled:win.look.pace>0;SpringAnimation {spring:3.6;damping:win.open?.42:.3;epsilon:.25}}
-        Behavior on height {enabled:win.look.pace>0;SpringAnimation {spring:4;damping:win.open?.46:.35;epsilon:.25}}
-        Behavior on bottomLeftRadius {NumberAnimation {duration:win.look.pace}}
+        Behavior on width {enabled:win.look.pace>0;SpringAnimation {spring:win.vertical?4:3.6;damping:win.open?(win.vertical?.46:.42):win.vertical?.35:.3;epsilon:.25}}
+        Behavior on height {enabled:win.look.pace>0;SpringAnimation {spring:win.vertical?3.6:4;damping:win.open?(win.vertical?.42:.46):win.vertical?.3:.35;epsilon:.25}}
+        Behavior on round {NumberAnimation {duration:win.look.pace}}
         // The cover lights the island from behind while a song is shown.
         ClippingRectangle {
             anchors.fill:parent;color:"transparent"
-            bottomLeftRadius:body.bottomLeftRadius;bottomRightRadius:bottomLeftRadius
-            opacity:["song","media"].includes(win.face)&&glow.status===Image.Ready?.4:0
+            topLeftRadius:body.topLeftRadius;topRightRadius:body.topRightRadius
+            bottomLeftRadius:body.bottomLeftRadius;bottomRightRadius:body.bottomRightRadius
+            opacity:(win.face==="song"||win.shell.panel==="media")&&glow.status===Image.Ready?.4:0
             visible:opacity>0
             Behavior on opacity {NumberAnimation {duration:win.look.pace}}
             Image {
@@ -185,10 +193,16 @@ PanelWindow {
                 fillMode:Image.PreserveAspectCrop;asynchronous:true;visible:false
             }
             MultiEffect {anchors.fill:parent;source:glow;blurEnabled:true;blurMax:64;blur:1;brightness:-.25;autoPaddingEnabled:false}
-            // Fades out toward the screen edge, where the corners stay plain.
+            // Fades out toward the screen edge, where the island has to stay plain black.
             Rectangle {
-                width:parent.width;height:Math.min(70,parent.height)
-                gradient:Gradient {GradientStop {position:0;color:body.color} GradientStop {position:1;color:Qt.alpha(body.color,0)}}
+                width:win.vertical?Math.min(70,parent.width):parent.width
+                height:win.vertical?parent.height:Math.min(70,parent.height)
+                x:win.edge==="right"?parent.width-width:0;y:win.edge==="bottom"?parent.height-height:0
+                gradient:Gradient {
+                    orientation:win.vertical?Gradient.Horizontal:Gradient.Vertical
+                    GradientStop {position:0;color:Qt.alpha(body.color,win.far?0:1)}
+                    GradientStop {position:1;color:Qt.alpha(body.color,win.far?1:0)}
+                }
             }
         }
         MouseArea {
@@ -205,115 +219,122 @@ PanelWindow {
                 if(!win.open&&audio)audio.volume=Math.max(0,Math.min(1,audio.volume+(e.angleDelta.y>0?.05:-.05)))
             }
         }
+        // Only what is happening now; the clock and the rest live in the ends.
         Face {
+            id:rest
             name:"rest"
-            Item {
-                id:rest
-                // Only what is happening now sits next to the clock.
-                readonly property real side:win.playing?46:win.warn||win.plugged?52:0
-                width:Math.max(124,time.implicitWidth+2*side+28);height:32
-                Word {id:time;anchors.centerIn:parent;text:Qt.formatDateTime(win.now,"HH:mm")}
-                Cover {side:22;visible:win.playing;x:8;anchors.verticalCenter:parent.verticalCenter}
-                Bars {
-                    visible:win.playing;wanted:win.face==="rest"
-                    anchors.right:parent.right;anchors.rightMargin:13;anchors.verticalCenter:parent.verticalCenter
-                }
-                Battery {
-                    visible:!win.playing&&win.cell&&(win.warn||win.plugged)
-                    anchors.right:parent.right;anchors.rightMargin:12;anchors.verticalCenter:parent.verticalCenter
-                }
+            Cover {
+                side:22;visible:win.playing
+                x:win.vertical?(rest.width-width)/2:9;y:win.vertical?12:(rest.height-height)/2
+            }
+            Loader {
+                visible:win.playing
+                x:win.vertical?(rest.width-width)/2:rest.width-width-14;y:win.vertical?rest.height-height-14:(rest.height-height)/2
+                Component.onCompleted:setSource("Meter.qml",{
+                    node:Qt.binding(()=>win.shell.sink),live:Qt.binding(()=>rest.shown&&win.playing),
+                    tint:Qt.binding(()=>win.look.accent)
+                })
+            }
+            Grid {
+                visible:!win.playing&&win.power
+                anchors.centerIn:parent;columns:win.vertical?1:2;spacing:8
+                horizontalItemAlignment:Grid.AlignHCenter;verticalItemAlignment:Grid.AlignVCenter
+                Battery {}
+                Word {text:Math.round(win.charge*100)+(win.vertical?"":"%");font.pixelSize:13;color:win.warn?win.look.accent:win.look.ink}
             }
         }
         Face {
             name:"glance"
-            Column {
-                x:26;anchors.verticalCenter:parent.verticalCenter
-                Word {text:Qt.formatDateTime(win.now,"HH:mm");font.pixelSize:30}
-                Word {text:Qt.formatDateTime(win.now,"dddd, d MMMM");font.pixelSize:13;font.weight:500;color:win.look.muted}
+            Grid {
+                id:glance
+                x:win.vertical?22:26;anchors.verticalCenter:parent.verticalCenter
+                width:parent.width-2*x;columns:1;rowSpacing:win.vertical?18:0
+                Column {
+                    Word {text:Qt.formatDateTime(win.now,"HH:mm");font.pixelSize:win.vertical?40:30}
+                    Word {text:Qt.formatDateTime(win.now,win.vertical?"dddd":"dddd, d MMMM");font.pixelSize:13;font.weight:500;color:win.look.muted}
+                    Word {visible:win.vertical;text:Qt.formatDateTime(win.now,"d MMMM");font.pixelSize:13;font.weight:500;color:win.look.muted}
+                }
+                Column {
+                    visible:win.vertical&&win.cell;spacing:5
+                    Charge {}
+                    Left {}
+                }
             }
             Column {
-                visible:win.cell;spacing:5
+                visible:!win.vertical&&win.cell;spacing:5
                 anchors.right:parent.right;anchors.rightMargin:26;anchors.verticalCenter:parent.verticalCenter
-                Row {
-                    anchors.right:parent.right;spacing:9
-                    Word {text:Math.round(win.charge*100)+"%";font.pixelSize:17}
-                    Battery {anchors.verticalCenter:parent.verticalCenter}
-                }
-                Word {
-                    readonly property real rest:win.battery?.timeToEmpty??0
-                    anchors.right:parent.right;font.pixelSize:13;font.weight:500;color:win.look.muted;visible:!!text
-                    text:win.plugged?(win.charge>.99?"Charged":"Plugged in"):rest>0?Math.floor(rest/3600)+" h "+Math.floor(rest%3600/60)+" min left":""
-                }
+                Charge {anchors.right:parent.right}
+                Left {anchors.right:parent.right}
             }
         }
         Face {
             name:"song"
             Player {
+                visible:!win.vertical
                 shell:win.shell;look:win.look
                 anchors.left:parent.left;anchors.right:parent.right;anchors.margins:18
                 anchors.verticalCenter:parent.verticalCenter
             }
+            Column {
+                id:tall
+                visible:win.vertical
+                x:16;y:16;width:parent.width-32
+                Cover {side:parent.width}
+                Item {width:1;height:14}
+                Word {width:parent.width;horizontalAlignment:Text.AlignHCenter;text:win.shell.title;font.pixelSize:15}
+                Item {width:1;height:3}
+                Word {
+                    width:parent.width;horizontalAlignment:Text.AlignHCenter
+                    text:win.player?.trackArtist||win.player?.identity||"";font.pixelSize:13;font.weight:500;color:win.look.muted
+                }
+                Item {width:1;height:12}
+                Row {
+                    anchors.horizontalCenter:parent.horizontalCenter;spacing:8
+                    Key {glyph:"\ue045";visible:!!win.player?.canGoPrevious;onPressed:win.player?.previous()}
+                    Key {glyph:win.player?.isPlaying?"\ue034":"\ue037";main:true;visible:!!win.player?.canPause||!!win.player?.canPlay;onPressed:win.player?.togglePlaying()}
+                    Key {glyph:"\ue044";visible:!!win.player?.canGoNext;onPressed:win.player?.next()}
+                }
+            }
         }
         Face {
+            id:gauge
             name:"level"
-            RowLayout {
-                anchors.fill:parent;anchors.leftMargin:18;anchors.rightMargin:20;spacing:13
-                Sign {text:win.levels.level==="Brightness"?"\ue518":win.levels.amount?"\ue050":"\ue04f";font.pixelSize:21}
+            readonly property real part:Math.max(0,Math.min(1,win.levels.amount/100))
+            Sign {
+                text:win.levels.level==="Brightness"?"\ue518":win.levels.amount?"\ue050":"\ue04f";font.pixelSize:21
+                x:win.vertical?(gauge.width-width)/2:18;y:win.vertical?gauge.height-height-15:(gauge.height-height)/2
+            }
+            // Upright it fills from the bottom, like a slider on a wall.
+            Rectangle {
+                x:win.vertical?(gauge.width-width)/2:52;y:win.vertical?44:(gauge.height-height)/2
+                width:win.vertical?8:gauge.width-112;height:win.vertical?gauge.height-94:8
+                radius:4;color:win.look.raised
                 Rectangle {
-                    Layout.fillWidth:true;height:8;radius:4;color:win.look.raised
-                    Rectangle {
-                        width:parent.width*Math.min(1,win.levels.amount/100);height:8;radius:4;color:win.look.accent
-                        Behavior on width {NumberAnimation {duration:win.look.pace*.4;easing.type:Easing.OutCubic}}
-                    }
-                }
-                Word {text:win.levels.amount;Layout.preferredWidth:26;horizontalAlignment:Text.AlignRight}
-            }
-        }
-        Face {
-            name:"controls"
-            ColumnLayout {
-                id:controls
-                x:18;y:16;width:parent.width-36;spacing:16
-                Nav {at:"controls";Layout.fillWidth:true}
-                Controls {shell:win.shell;look:win.look;Layout.fillWidth:true}
-            }
-        }
-        Face {
-            name:"media"
-            ColumnLayout {
-                id:media
-                x:18;y:16;width:parent.width-36;spacing:18
-                Nav {at:"media";Layout.fillWidth:true}
-                Player {shell:win.shell;look:win.look;full:true;Layout.fillWidth:true;Layout.leftMargin:4;Layout.rightMargin:4}
-                Bars {tall:34;count:59;wanted:win.face==="media";Layout.alignment:Qt.AlignHCenter}
-            }
-        }
-        Face {
-            name:"apps"
-            Loader {
-                id:apps
-                anchors.fill:parent;active:win.appsUsed
-                sourceComponent:Launcher {
-                    look:win.look;embedded:true;compact:win.t.launcher==="list"
-                    onDismiss:win.shell.panel=""
+                    anchors.bottom:parent.bottom
+                    width:win.vertical?8:parent.width*gauge.part;height:win.vertical?parent.height*gauge.part:8
+                    radius:4;color:win.look.accent
+                    Behavior on width {NumberAnimation {duration:win.look.pace*.4;easing.type:Easing.OutCubic}}
+                    Behavior on height {NumberAnimation {duration:win.look.pace*.4;easing.type:Easing.OutCubic}}
                 }
             }
-        }
-        Face {
-            name:"pick"
-            Loader {
-                id:pick
-                anchors.fill:parent;active:win.face==="pick"||parent.visible
-                sourceComponent:Switcher {shell:win.shell;home:win.look;embedded:true}
+            Word {
+                text:win.levels.amount
+                x:win.vertical?(gauge.width-width)/2:gauge.width-width-20;y:win.vertical?15:(gauge.height-height)/2
             }
         }
         Face {
-            name:"notifications"
-            Loader {
-                id:inbox
-                anchors.fill:parent;active:win.face==="notifications"||parent.visible
-                sourceComponent:Inbox {shell:win.shell;look:win.look;embedded:true}
-            }
+            name:"deck"
+            Deck {id:deck;anchors.fill:parent;shell:win.shell;home:win.look;now:win.now;live:win.open}
         }
+    }
+    component Charge: Row {
+        spacing:9
+        Word {text:Math.round(win.charge*100)+"%";font.pixelSize:17}
+        Battery {anchors.verticalCenter:parent.verticalCenter}
+    }
+    component Left: Word {
+        readonly property real rest:win.battery?.timeToEmpty??0
+        font.pixelSize:13;font.weight:500;color:win.look.muted;visible:!!text
+        text:win.plugged?(win.charge>.99?"Charged":"Plugged in"):rest>0?Math.floor(rest/3600)+" h "+Math.floor(rest%3600/60)+" min left":""
     }
 }
