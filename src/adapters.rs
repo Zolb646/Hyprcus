@@ -28,9 +28,9 @@ pub fn render(t: &V, p: &Path) -> Result<()> {
         let css = format!("* {{font-family:\"{font}\";color:{fg};}} window {{background:{bg};}}");
         let put = |file: &str, content: String| fs::write(p.join(file), content);
         match app{
- "foot"=>put("foot.ini",format!("[main]\nfont={font}:size=11\n[colors]\nbackground={base}\nforeground={text}\nalpha={alpha}\n"))?,
- "kitty"=>put("kitty.conf",format!("font_family {font}\nbackground {bg}\nforeground {fg}\ncolor4 {a}\nbackground_opacity {alpha}\n"))?,
- "ghostty"=>put("ghostty.conf",format!("font-family = {font}\nbackground = {base}\nforeground = {text}\nbackground-opacity = {alpha}\n"))?,
+ "foot"=>put("foot.ini",format!("[main]\nfont=JetBrains Mono:spacing=100:size=11\n[colors]\nbackground={base}\nforeground={text}\nalpha={alpha}\n"))?,
+ "kitty"=>put("kitty.conf",format!("background {bg}\nforeground {fg}\ncolor4 {a}\nbackground_opacity {alpha}\n"))?,
+ "ghostty"=>put("ghostty.conf",format!("background = {base}\nforeground = {text}\nbackground-opacity = {alpha}\n"))?,
  "gtk"=>{fs::create_dir_all(p.join("themes/Hytheme/gtk-3.0"))?;put("themes/Hytheme/gtk-3.0/gtk.css",format!("{css} button {{background:{tile};}}"))?}
  "qt"=>put("style.qss",format!("QWidget {{background:{bg};color:{fg};}} QPushButton {{background:{tile};}}"))?,
  "wofi"=>put("wofi.css",format!("{css} #entry:selected {{background:{tile};}} #input {{background:{bg};}}"))?,
@@ -89,4 +89,20 @@ pub fn launch(app: &str, args: &[String]) -> Result<()> {
         _ => bail!("Unknown adapter"),
     };
     Err(cmd.args(&args[usize::from(toolkit)..]).exec().into())
+}
+
+#[cfg(test)]
+#[test]
+fn terminal_profiles_keep_desktop_fonts_out() {
+    let mut theme = model::blank();
+    theme["font"] = json!("Inter");
+    let dir = tempfile::tempdir().unwrap();
+    render(&theme, dir.path()).unwrap();
+    for file in ["foot.ini", "kitty.conf", "ghostty.conf"] {
+        let config = fs::read_to_string(dir.path().join(file)).unwrap();
+        assert!(!config.contains("Inter"), "{file}");
+        if file == "foot.ini" {
+            assert!(config.contains("spacing=100"));
+        }
+    }
 }
