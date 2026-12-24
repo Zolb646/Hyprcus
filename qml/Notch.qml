@@ -102,7 +102,8 @@ PanelWindow {
         width:Math.min(win.sizes[name][0],win.width-16);height:Math.min(win.sizes[name][1],win.height-16)
         // Pinned to the screen edge, centered along it.
         x:win.vertical?(win.far?parent.width-width:0):(parent.width-width)/2
-        y:win.vertical?(parent.height-height)/2:win.far?parent.height-height:0
+        // An upright page unrolls from its tab row instead of showing its middle first.
+        y:win.vertical?(name==="deck"?0:(parent.height-height)/2):win.far?parent.height-height:0
         opacity:shown?1:0
         scale:shown?1:.94
         transformOrigin:({top:Item.Top,bottom:Item.Bottom,left:Item.Left,right:Item.Right})[win.edge]
@@ -111,9 +112,11 @@ PanelWindow {
         layer.enabled:opacity>0&&opacity<1
         layer.effect:MultiEffect {blurEnabled:true;blurMax:28;blur:1-page.opacity}
         Behavior on opacity {
+            id:fade
             SequentialAnimation {
-                PauseAnimation {duration:page.shown?win.look.pace*.16:0}
-                NumberAnimation {duration:win.look.pace*(page.shown?.6:.3);easing.type:Easing.OutCubic}
+                // An open page has to be gone before anything small takes its place.
+                PauseAnimation {duration:fade.targetValue?win.look.pace*(page.name!=="deck"&&pages.opacity>0?.4:.16):0}
+                NumberAnimation {duration:win.look.pace*(fade.targetValue?.6:page.name==="deck"?.2:.3);easing.type:Easing.OutCubic}
             }
         }
         Behavior on scale {NumberAnimation {duration:win.look.pace*.9;easing.type:Easing.OutCubic}}
@@ -301,14 +304,14 @@ PanelWindow {
             name:"level"
             readonly property real part:Math.max(0,Math.min(1,win.levels.amount/100))
             Sign {
-                text:win.levels.level==="Brightness"?"\ue518":win.levels.amount?"\ue050":"\ue04f";font.pixelSize:21
+                text:win.levels.level==="Brightness"?"\ue518":win.shell.speaker(win.levels.amount);font.pixelSize:21
                 x:win.vertical?(gauge.width-width)/2:18;y:win.vertical?gauge.height-height-15:(gauge.height-height)/2
             }
             // Upright it fills from the bottom, like a slider on a wall.
             Rectangle {
                 x:win.vertical?(gauge.width-width)/2:52;y:win.vertical?44:(gauge.height-height)/2
                 width:win.vertical?8:gauge.width-112;height:win.vertical?gauge.height-94:8
-                radius:4;color:win.look.raised
+                radius:4;color:Qt.alpha(win.look.ink,.18)
                 Rectangle {
                     anchors.bottom:parent.bottom
                     width:win.vertical?8:parent.width*gauge.part;height:win.vertical?parent.height*gauge.part:8
@@ -323,6 +326,7 @@ PanelWindow {
             }
         }
         Face {
+            id:pages
             name:"deck"
             Deck {id:deck;anchors.fill:parent;shell:win.shell;home:win.look;now:win.now;live:win.open}
         }

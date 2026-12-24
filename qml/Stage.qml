@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Services.UPower
 
 // The selected theme drawn at window size: its wallpaper and its notch, bar or rail.
 Item {
@@ -100,8 +101,22 @@ Item {
         x:stage.side?skin.middle(width,stage.width):parent.width-width-16
         y:stage.side?parent.height-height-14:skin.middle(height,stage.height)
         Repeater {
-            model:["\ue63e","\ue050","\ue1a4"]
-            Label {required property string modelData;text:modelData;font.family:skin.look.symbols;font.pixelSize:16;font.weight:400;color:skin.look.ink}
+            model:["\ue63e","\ue050"]
+            Label {required property string modelData;text:modelData;font.family:skin.look.symbols;font.pixelSize:18;font.weight:400;color:skin.look.ink}
+        }
+        Grid {
+            visible:!!UPower.displayDevice?.isPresent;columns:stage.side?1:2;spacing:stage.side?3:7
+            layoutDirection:stage.side?Qt.LeftToRight:Qt.RightToLeft
+            horizontalItemAlignment:Grid.AlignHCenter;verticalItemAlignment:Grid.AlignVCenter
+            Item {
+                width:26;height:12
+                Rectangle {
+                    width:23;height:12;radius:4;color:"transparent";border.width:1;border.color:Qt.alpha(skin.look.ink,.5)
+                    Rectangle {x:2;y:2;height:8;radius:2;width:15;color:skin.look.ink}
+                }
+                Rectangle {x:24;y:4;width:2;height:4;radius:1;color:Qt.alpha(skin.look.ink,.5)}
+            }
+            Label {text:"80";font.pixelSize:stage.side?11:13;color:skin.look.ink}
         }
         Label {text:Qt.formatDateTime(stage.now,stage.side?"HH\nmm":"HH:mm");color:skin.look.ink}
     }

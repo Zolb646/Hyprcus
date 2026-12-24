@@ -27,7 +27,7 @@ RowLayout {
             anchors.fill:parent;anchors.leftMargin:16;anchors.rightMargin:14;spacing:10
             Text {text:item.glyph;font.family:radios.look.symbols;font.pixelSize:22;color:item.text}
             Text {
-                Layout.fillWidth:true;text:item.label;color:item.text;elide:Text.ElideRight;textFormat:Text.PlainText
+                Layout.fillWidth:true;text:item.label;color:item.on?radios.look.strong??item.text:item.text;elide:Text.ElideRight;textFormat:Text.PlainText
                 font.family:radios.look.family;font.pixelSize:14;font.weight:600
             }
         }

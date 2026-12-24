@@ -21,7 +21,7 @@ Item {
     readonly property real total: count ? wide+(count-1)*(slice+gap) : wide
     readonly property real origin: total<=film.width ? (film.width-total)/2
         : Math.max(film.width-total,Math.min(0,film.width/2-wide/2-index*(slice+gap)))
-    readonly property real wantedWidth: Math.max(620,Math.min(920,wide+(view.items.length-1)*(slice+gap)+40))
+    readonly property real wantedWidth: Math.max(640,Math.min(920,wide+(view.items.length-1)*(slice+gap)+40))
     readonly property real wantedHeight: 20+tall+66+(view.walls?38:0)
     // Where the pointer rested when the strip opened or was last browsed. While it stays there a click
     // means the selected picture, even when a slice has slid under it, as on the side edges.
@@ -32,11 +32,13 @@ Item {
     }
     HoverHandler {id:pointer;onHoveredChanged:if(hovered&&!strip.rest)strip.settle()}
     function settle() { rest=pointer.hovered?Qt.point(pointer.point.scenePosition.x,pointer.point.scenePosition.y):null }
-    function open() { settle(); query.clear(); index=0; query.forceActiveFocus() }
+    property bool browsed: false
+    function open() { settle(); browsed=false; query.clear(); index=0; query.forceActiveFocus() }
     function step(n) { if(count)index=Math.max(0,Math.min(count-1,index+n)) }
     property real travel: 0
     function browse(wheel) {
         settle()
+        browsed=true
         travel+=wheel.angleDelta.y||wheel.angleDelta.x
         if(Math.abs(travel)>=120){step(travel>0?-1:1);travel=0}
     }
@@ -50,7 +52,7 @@ Item {
         onWheel:e=>strip.browse(e)
         onClicked:e=>{
             if(e.button===Qt.RightButton)strip.swap()
-            else if((strip.low?e.y>=film.y:e.y<film.y+film.height))strip.view.apply()
+            else if(strip.resting||e.y>=film.y&&e.y<film.y+film.height)strip.view.apply()
         }
     }
     Item {
@@ -72,11 +74,12 @@ Item {
                 Behavior on x {NumberAnimation {duration:strip.look.pace;easing.type:Easing.OutCubic}}
                 Behavior on width {NumberAnimation {duration:strip.look.pace;easing.type:Easing.OutCubic}}
                 Photo {
+                    // A picture passed before it could load is dropped; a loaded one stays.
+                    readonly property bool near:frame.near
+                    onNearChanged:if(near)file=frame.modelData.image;else if(status!==Image.Ready)file=""
                     // Fixed width, so a slice uncovers its picture instead of rescaling it.
-                    property bool seen:false
                     width:strip.wide;height:parent.height;anchors.horizontalCenter:parent.horizontalCenter
-                    bin:strip.view.shell.bin;file:seen||frame.near?frame.modelData.image:"";sourceSize.width:720
-                    onStatusChanged:if(status===Image.Ready)seen=true
+                    bin:strip.view.shell.bin;sourceSize.width:720
                     opacity:status===Image.Ready?1:0
                     Behavior on opacity {NumberAnimation {duration:strip.look.pace*.5}}
                 }
@@ -114,7 +117,7 @@ Item {
         TextField {
             id:query
             Layout.fillWidth:true;leftPadding:0;background:null
-            placeholderText:"Scroll and click, or type";placeholderTextColor:Qt.alpha(strip.look.ink,.42)
+            placeholderText:"Scroll and click, or type";placeholderTextColor:strip.look.muted
             color:strip.look.accent;font.family:strip.look.family;font.pixelSize:13
             onTextChanged:strip.index=0
             Keys.onPressed:e=>{
@@ -128,7 +131,6 @@ Item {
                 e.accepted=true
             }
         }
-        Link {text:strip.view.walls?"Themes":"Wallpapers";onPicked:strip.swap()}
         Link {text:"Customize";onPicked:strip.view.customize()}
         Link {visible:!strip.view.walls;text:"Chrome";onPicked:strip.view.chrome()}
     }

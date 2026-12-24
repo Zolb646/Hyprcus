@@ -34,7 +34,10 @@ Rectangle {
     anchors.bottom:parent.bottom
     anchors.bottomMargin:full||embedded?0:walls?32:Math.max(12,(parent.height-height)/2)
     property bool pending:false
-    Component.onCompleted:if(embedded)Qt.callLater(open)
+    readonly property bool resting:strip.resting
+    readonly property bool browsed:strip.browsed&&resting
+    // Owned by the picker, so a delayed open cannot outlive it.
+    Timer {id:soon;interval:0;running:view.embedded;onTriggered:view.open()}
     function open(){
         if(request.running){pending=true;return}
         if(embedded)strip.open()
@@ -45,6 +48,7 @@ Rectangle {
         request.running=true
     }
     function browse(wheel){strip.browse(wheel)}
+    function swap(){strip.swap()}
     function customize(){
         shell.run([shell.bin,"edit",walls?current:(selection?.key??current)])
         shell.panel=""
@@ -68,7 +72,7 @@ Rectangle {
     }
     Process {
         id:request
-        onExited:if(view.pending){view.pending=false;Qt.callLater(()=>view.open())}
+        onExited:if(view.pending){view.pending=false;soon.start()}
         stdout:StdioCollector {onStreamFinished:{
             if(!text||view.pending)return
             view.items=JSON.parse(text).map(x=>typeof x==="string"?

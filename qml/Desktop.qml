@@ -54,6 +54,8 @@ ShellRoot {
         return parts.filter(k=>!["media","island"].includes(k))
     }
     readonly property var sink: Pipewire.defaultAudioSink
+    // The same speaker everywhere on the island; muted counts as 0.
+    function speaker(amount) {return !amount?"\ue04f":amount<50?"\ue04d":"\ue050"}
     property string panel: ""
     function run(args) { Quickshell.execDetached(args) }
     // Lives here, not in the picker: closing the picker must not kill a half-done switch.

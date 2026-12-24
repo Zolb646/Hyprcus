@@ -72,10 +72,16 @@ Item {
             }
         }
     }
+    // Every status item opens the same page, so the whole end is one target, gaps and corner included.
+    HoverHandler {enabled:ends.finish;cursorShape:Qt.PointingHandCursor}
+    TapHandler {enabled:ends.finish;onTapped:ends.toggle("controls")}
     // A cell fills the whole depth, so the screen edge itself is a target.
     component Cell: Item {
         id:cell
         property real along:0
+        // Extra room to click along the edge, so the padding up to the screen corner is not dead.
+        property real before:0
+        property real after:0
         property string name
         property alias hovered:over.hovered
         signal tapped()
@@ -83,8 +89,12 @@ Item {
         implicitHeight:ends.vertical?along:ends.depth
         Accessible.role:Accessible.Button
         Accessible.name:name
-        HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
-        TapHandler {onTapped:cell.tapped()}
+        Item {
+            x:ends.vertical?0:-cell.before;y:ends.vertical?-cell.before:0
+            width:cell.width+(ends.vertical?0:cell.before+cell.after);height:cell.height+(ends.vertical?cell.before+cell.after:0)
+            HoverHandler {id:over;enabled:!ends.finish;cursorShape:Qt.PointingHandCursor}
+            TapHandler {enabled:!ends.finish;onTapped:cell.tapped()}
+        }
     }
     component Line: Grid {columns:ends.vertical?1:99}
     // Clipped while the outline is still catching up with a longer title.
@@ -126,6 +136,8 @@ Item {
                         readonly property real long:here?20:used?7:5
                         readonly property real thick:here||used?7:5
                         along:here?30:17
+                        before:index?0:ends.pad
+                        after:app.visible||index<start.numbers.length-1?0:ends.pad
                         name:"Workspace "+number
                         onTapped:Hyprland.dispatch("workspace "+number)
                         Behavior on along {enabled:ends.settled&&ends.look.pace>0;NumberAnimation {duration:ends.look.pace*.5;easing.type:Easing.OutCubic}}
@@ -144,7 +156,7 @@ Item {
                 id:app
                 // Leaves the middle free for the widest page of the open island.
                 readonly property real most:Math.max(80,Math.min(260,((ends.parent?.width??1280)-700)/2-start.numbers.length*17-13-2*ends.pad-10))
-                visible:!!start.title;name:start.title
+                visible:!!start.title;name:start.title;after:ends.pad
                 along:ends.vertical?36:Math.ceil(Math.min(most,label.implicitWidth))+10
                 onTapped:ends.toggle("overview")
                 Word {
@@ -191,7 +203,6 @@ Item {
                 readonly property real strength:network?.signalStrength??0
                 visible:!!wifi;along:ends.vertical?26:20
                 name:network?"Wi-Fi, "+network.name:"Wi-Fi, not connected"
-                onTapped:ends.toggle("controls")
                 Sign {
                     anchors.centerIn:parent;color:parent.network?ends.look.ink:ends.look.muted
                     text:!parent.network?"\ue648":parent.strength<.34?"\ue4ca":parent.strength<.67?"\ue4d9":"\ue63e"
@@ -203,10 +214,9 @@ Item {
                 readonly property bool silent:!!line.audio?.muted||!amount
                 visible:!!line.audio;along:ends.vertical?26:20
                 name:silent?"Sound off":"Volume "+amount+"%"
-                onTapped:ends.toggle("controls")
                 Sign {
                     anchors.centerIn:parent;color:sound.silent?ends.look.muted:ends.look.ink
-                    text:sound.silent?"\ue04f":sound.amount<50?"\ue04d":"\ue050"
+                    text:ends.shell.speaker(sound.silent?0:sound.amount)
                 }
                 WheelHandler {
                     acceptedDevices:PointerDevice.Mouse|PointerDevice.TouchPad
@@ -219,7 +229,6 @@ Item {
                 visible:!!line.battery?.isPresent
                 along:ends.vertical?36:charged.width+7+cellShape.width
                 name:"Battery "+Math.round(line.charge*100)+"%"+(line.plugged?", plugged in":"")
-                onTapped:ends.toggle("controls")
                 // Always as wide as three digits; the free one falls into the gap before it.
                 Item {
                     id:charged
@@ -248,7 +257,6 @@ Item {
                 id:time
                 along:ends.vertical?hours.height*2+2:hours.width
                 name:Qt.formatDateTime(ends.now,"dddd d MMMM, HH:mm")
-                onTapped:ends.toggle("controls")
                 Figures {
                     id:hours
                     size:ends.vertical?15:13

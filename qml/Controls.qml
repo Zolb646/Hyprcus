@@ -11,7 +11,7 @@ ColumnLayout {
     // Two full accent blocks would shout over everything else on the page.
     readonly property var calm: ({
         accent:Qt.tint(look.raised,Qt.alpha(look.accent,.2)),onAccent:look.accent,
-        raised:look.raised,ink:look.muted,family:look.family,symbols:look.symbols,round:look.round
+        strong:look.ink,raised:look.raised,ink:look.muted,family:look.family,symbols:look.symbols,round:look.round
     })
     readonly property bool sound: !!shell.sink?.audio
     readonly property bool screen: shell.light>0
@@ -23,16 +23,18 @@ ColumnLayout {
         background:Rectangle {
             radius:Math.min(view.wide?18:16,view.look.round);color:view.look.raised
             Rectangle {
+                id:fill
                 width:Math.max(46,parent.width*level.visualPosition);height:parent.height;radius:parent.radius
-                color:!level.enabled?"transparent":view.wide?Qt.tint(view.look.raised,Qt.alpha(view.look.ink,.2)):view.look.second
+                color:view.wide?Qt.tint(view.look.raised,Qt.alpha(view.look.ink,.2)):view.look.second
             }
             Text {
                 x:14;anchors.verticalCenter:parent.verticalCenter;text:level.glyph
-                font.family:view.look.symbols;font.pixelSize:21;color:!level.enabled?view.look.muted:view.wide?view.look.ink:view.look.onSecond
+                font.family:view.look.symbols;font.pixelSize:21;color:view.wide?view.look.ink:view.look.onSecond
             }
             Text {
+                id:figure
                 visible:view.wide;anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter
-                text:Math.round(level.value);color:view.look.muted
+                text:Math.round(level.value);color:fill.width>figure.x?view.look.ink:view.look.muted
                 font.family:view.look.family;font.pixelSize:13;font.weight:600
             }
         }
@@ -49,7 +51,8 @@ ColumnLayout {
         Layout.fillWidth:true;columns:view.wide?2:1;columnSpacing:10;rowSpacing:10
         Level {
             Accessible.name:"Volume"
-            glyph:view.shell.sink?.audio?.muted?"\ue04f":"\ue050"
+            readonly property bool muted:!!view.shell.sink?.audio?.muted
+            glyph:view.wide?view.shell.speaker(muted?0:value):muted?"\ue04f":"\ue050"
             visible:view.sound
             from:0;value:Math.round(100*(view.shell.sink?.audio?.volume??0))
             onMoved:{view.shell.byHover=false;if(view.shell.sink?.audio)view.shell.sink.audio.volume=value/100}

@@ -12,7 +12,6 @@ Item {
     // Kept while the island closes, so the page does not change under the fade.
     property string page: "controls"
     readonly property bool picking: ["themes","walls","overview"].includes(page)
-    // The picker opens under a resting pointer: a tab there would catch its click.
     readonly property string sheet: picking?"pick":page
     readonly property var look: picking&&pick.item?pick.item.look:home
     readonly property var player: shell.player
@@ -24,7 +23,7 @@ Item {
         media:[640,head+media.implicitHeight+24],
         apps:[640,Math.min(470,tallest)],
         notifications:[640,Math.min(tallest,head+(inbox.item?.wanted??110))],
-        pick:pick.item?.wanted??[620,284]
+        pick:pick.item?[pick.item.wanted[0],head-20+pick.item.wanted[1]]:[640,330]
     })
     readonly property var wanted: [Math.min(sizes[sheet][0],Screen.width-16),Math.min(sizes[sheet][1],Screen.height-16)]
     // Kept once opened: the application list is slow to build.
@@ -47,7 +46,7 @@ Item {
     Keys.onEscapePressed:shell.panel=""
 
     component Word: Text {
-        color:deck.home.ink;font.family:deck.home.family;font.pixelSize:14;font.weight:600
+        color:deck.look.ink;font.family:deck.home.family;font.pixelSize:14;font.weight:600
         textFormat:Text.PlainText;elide:Text.ElideRight
     }
     // Laid out at its final size and held to the screen edge, so nothing reflows while the island moves.
@@ -58,16 +57,17 @@ Item {
         readonly property string edge:deck.shell.edge
         width:Math.min(deck.sizes[name][0],Screen.width-16);height:Math.min(deck.sizes[name][1],Screen.height-16)
         x:edge==="left"?0:edge==="right"?deck.width-width:(deck.width-width)/2
-        y:edge==="top"?0:edge==="bottom"?deck.height-height:(deck.height-height)/2
+        y:edge==="bottom"?deck.height-height:0
         opacity:shown?1:0
         visible:opacity>0
         enabled:shown&&deck.live
         layer.enabled:opacity>0&&opacity<1
         layer.effect:MultiEffect {blurEnabled:true;blurMax:20;blur:1-sheet.opacity}
         Behavior on opacity {
+            id:fade
             SequentialAnimation {
-                PauseAnimation {duration:sheet.shown?deck.home.pace*.12:0}
-                NumberAnimation {duration:deck.home.pace*(sheet.shown?.5:.25);easing.type:Easing.OutCubic}
+                PauseAnimation {duration:fade.targetValue?deck.home.pace*.12:0}
+                NumberAnimation {duration:deck.home.pace*(fade.targetValue?.5:.25);easing.type:Easing.OutCubic}
             }
         }
     }
@@ -109,45 +109,54 @@ Item {
     }
     Sheet {
         name:"pick"
+        // A pointer resting at the top edge lies on the tab row; the picker still has to work from there.
+        MouseArea {
+            width:parent.width;height:deck.head-20;acceptedButtons:Qt.LeftButton|Qt.RightButton
+            onWheel:e=>pick.item?.browse(e)
+            onClicked:e=>{
+                if(e.button===Qt.RightButton)pick.item?.swap()
+                else if(pick.item?.resting)pick.item.apply()
+            }
+        }
         Loader {
             id:pick
-            anchors.fill:parent;active:deck.live&&deck.picking||parent.visible
+            anchors.fill:parent;anchors.topMargin:deck.head-20;active:deck.live&&deck.picking||parent.visible
             sourceComponent:Switcher {shell:deck.shell;home:deck.home;embedded:true}
         }
     }
     RowLayout {
         id:tabs
-        readonly property var page:({controls:controls,media:media,apps:apps,notifications:inbox})[deck.page]?.parent??controls.parent
+        readonly property var page:({controls:controls,media:media,apps:apps,notifications:inbox,pick:pick})[deck.sheet].parent
         x:page.x+18;y:page.y+16;width:page.width-40;height:34;spacing:2
-        opacity:deck.picking?0:1;visible:opacity>0;enabled:!deck.picking&&deck.live
-        Behavior on opacity {NumberAnimation {duration:deck.home.pace*.3}}
+        enabled:deck.live
         Repeater {
             model:[["controls","\ue429","Controls"],["media","\ue405","Now playing"],["apps","\ue5c3","Apps"],["themes","\ue40a","Themes"],["walls","\ue3f4","Wallpapers"],["notifications","\ue7f4","Notifications"]]
             Rectangle {
                 id:tab
                 required property var modelData
-                readonly property bool here:deck.page===modelData[0]
+                readonly property bool here:(deck.page==="overview"?"themes":deck.page)===modelData[0]
                 visible:modelData[0]!=="media"||!!deck.player
                 implicitWidth:here?label.x+label.implicitWidth+15:40;implicitHeight:34;radius:Math.min(17,deck.home.round+5)
                 clip:true
-                color:here?deck.home.raised:over.hovered?deck.home.wash:"transparent"
+                color:here?deck.look.raised:over.hovered?deck.look.wash:"transparent"
                 Accessible.role:Accessible.PageTab
                 Accessible.name:modelData[2]
                 Behavior on implicitWidth {NumberAnimation {duration:deck.home.pace*.6;easing.type:Easing.OutCubic}}
                 Text {
                     x:10;anchors.verticalCenter:parent.verticalCenter;text:tab.modelData[1]
                     font.family:deck.home.symbols;font.pixelSize:20
-                    color:tab.here||over.hovered?deck.home.ink:deck.home.muted
+                    color:tab.here||over.hovered?deck.look.ink:deck.look.muted
                 }
                 Word {id:label;x:37;anchors.verticalCenter:parent.verticalCenter;visible:tab.here;text:tab.modelData[2];font.pixelSize:13}
                 HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
-                TapHandler {onTapped:deck.shell.show(tab.modelData[0])}
+                // After scrolling with the pointer on a tab, a click means the selected picture.
+                TapHandler {onTapped:if(deck.picking&&pick.item?.browsed)pick.item.apply();else deck.shell.show(tab.modelData[0])}
             }
         }
         // Gives way first when a wide font needs the room.
         Word {
             Layout.fillWidth:true;Layout.leftMargin:12;horizontalAlignment:Text.AlignRight
-            text:Qt.formatDateTime(deck.now,"ddd d MMM");color:deck.home.muted;font.pixelSize:13;font.weight:500
+            text:Qt.formatDateTime(deck.now,"ddd d MMM");color:deck.look.muted;font.pixelSize:13;font.weight:500
         }
         Word {text:Qt.formatDateTime(deck.now,"HH:mm");Layout.leftMargin:8}
     }
