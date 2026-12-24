@@ -1,0 +1,27 @@
+{
+  "author": "Caspar David Friedrich",
+  "blur": 8,
+  "border": 1,
+  "description": "Landscape with the Rosenberg, Caspar David Friedrich",
+  "font": "Noto Serif Display",
+  "gap": 12,
+  "indicator": "lines",
+  "launcher": "list",
+  "motion": "fade",
+  "name": "Rosenberg",
+  "outer": 32,
+  "palette": [
+    "#1b1710",
+    "#3b3226",
+    "#f1eee6",
+    "#d8b27c",
+    "#a3b8c6"
+  ],
+  "radius": 8,
+  "rounding": 2,
+  "shadow": 32,
+  "shell": "notch",
+  "speed": 5,
+  "version": 1,
+  "wallpaper": "wallpaper.jpg"
+}

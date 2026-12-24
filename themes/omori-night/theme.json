@@ -1,0 +1,39 @@
+{
+  "alpha": 0.94,
+  "author": "Kawase Hasui",
+  "blur": 5,
+  "border": 1,
+  "description": "Omori Night, Kawase Hasui",
+  "edge": "left",
+  "font": "JetBrains Mono",
+  "height": 54,
+  "indicator": "numbers",
+  "launcher": "list",
+  "margin": 10,
+  "modules": [
+    [
+      "apps",
+      "workspaces"
+    ],
+    [],
+    [
+      "sound",
+      "battery",
+      "clock"
+    ]
+  ],
+  "motion": "slidevert",
+  "name": "Omori Night",
+  "palette": [
+    "#06262e",
+    "#134650",
+    "#dff0ee",
+    "#f3cf7a",
+    "#5fc0bd"
+  ],
+  "radius": 16,
+  "rounding": 10,
+  "shell": "classic",
+  "version": 1,
+  "wallpaper": "wallpaper.jpg"
+}

@@ -1,0 +1,24 @@
+{
+  "author": "Hokusai",
+  "description": "Great Wave, Hokusai",
+  "font": "Noto Serif",
+  "gap": 6,
+  "launcher": "list",
+  "motion": "slidevert",
+  "name": "Great Wave",
+  "outer": 14,
+  "palette": [
+    "#0f1d33",
+    "#23395a",
+    "#f1e8d2",
+    "#e3b778",
+    "#7fb9b4"
+  ],
+  "radius": 14,
+  "rounding": 6,
+  "shadow": 16,
+  "shell": "notch",
+  "speed": 4,
+  "version": 1,
+  "wallpaper": "wallpaper.jpg"
+}

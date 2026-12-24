@@ -1,0 +1,42 @@
+{
+  "alpha": 0.97,
+  "author": "Vincent van Gogh",
+  "blur": 6,
+  "border": 0,
+  "description": "Almond Blossom, Vincent van Gogh",
+  "font": "Inter",
+  "gap": 8,
+  "height": 42,
+  "indicator": "lines",
+  "margin": 10,
+  "modules": [
+    [
+      "apps",
+      "workspaces"
+    ],
+    [],
+    [
+      "media",
+      "sound",
+      "battery"
+    ]
+  ],
+  "motion": "slidefade",
+  "name": "Almond Blossom",
+  "outer": 18,
+  "palette": [
+    "#f1f5ec",
+    "#d5e4de",
+    "#18363c",
+    "#1f6f78",
+    "#8c5a2b"
+  ],
+  "panel": "center",
+  "radius": 21,
+  "rounding": 22,
+  "shadow": 24,
+  "shell": "notch",
+  "speed": 4,
+  "version": 1,
+  "wallpaper": "wallpaper.jpg"
+}

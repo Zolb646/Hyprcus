@@ -1,0 +1,24 @@
+{
+  "angle": 60,
+  "author": "NASA, ESA, CSA, STScI",
+  "blur": 10,
+  "description": "Cosmic Cliffs, NASA, ESA, CSA, STScI",
+  "font": "Inter",
+  "gap": 7,
+  "motion": "slidefade",
+  "name": "Cosmic Cliffs",
+  "outer": 14,
+  "palette": [
+    "#15101c",
+    "#352a40",
+    "#f3eaf0",
+    "#ffb38a",
+    "#8fb4ff"
+  ],
+  "radius": 26,
+  "rounding": 18,
+  "shadow": 28,
+  "shell": "notch",
+  "version": 1,
+  "wallpaper": "wallpaper.jpg"
+}

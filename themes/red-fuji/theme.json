@@ -1,0 +1,42 @@
+{
+  "alpha": 1,
+  "author": "Hokusai",
+  "blur": 0,
+  "border": 3,
+  "description": "Red Fuji, Hokusai",
+  "edge": "bottom",
+  "font": "Nimbus Sans Narrow",
+  "gap": 0,
+  "height": 44,
+  "indicator": "numbers",
+  "launcher": "list",
+  "margin": 0,
+  "modules": [
+    [
+      "workspaces",
+      "title"
+    ],
+    [],
+    [
+      "sound",
+      "battery",
+      "settings"
+    ]
+  ],
+  "name": "Red Fuji",
+  "outer": 0,
+  "palette": [
+    "#101a3a",
+    "#24346a",
+    "#f6eedb",
+    "#f0684a",
+    "#8fc3b5"
+  ],
+  "radius": 0,
+  "rounding": 0,
+  "shadow": 0,
+  "shell": "classic",
+  "speed": 2,
+  "version": 1,
+  "wallpaper": "wallpaper.jpg"
+}
