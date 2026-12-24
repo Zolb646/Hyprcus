@@ -1,0 +1,107 @@
+# Using Hyprcus
+
+## Install and try
+
+Use a persistent checkout on a Linux Wayland desktop. Run the installer as your regular user.
+
+```sh
+./install
+hytheme doctor
+hytheme sandbox
+```
+
+The installer builds a release binary, links `~/.local/bin/hytheme` and registers **Hyprcus** with your desktop launcher. Rebuild after moving the checkout. If that directory is outside PATH, use `./hytheme`. The older `apply`, `restore` and `hyprcus` scripts are a separate [personal setup](LEGACY.md) that writes dotfiles. Leave those alone for this installation.
+
+**Start with sandbox** if you use Waybar, Islet or another shell. It opens a nested compositor and a gallery with disposable theme storage. Close the nested window to exit. Export wanted presets before leaving. The nested session isolates appearance and IPC, but apps still have your user privileges and may access your home and hardware. Avoid lock, brightness and audio tests there. Use one session per data directory.
+
+Run `hytheme gallery` for your actual session. The window is the preview: it shows the selected theme's wallpaper, bar and colors, and its panes use the theme's own gaps, corners and font. Pick a theme on the left, change it on the right. **New from wallpaper** makes a theme from one image and samples its colors. Colors come from the wallpaper, the original palette or your own swatches. **All settings** holds every other field, saving a copy, export, reset and Chrome. Ctrl+P tries the current edits for ten seconds, Ctrl+Enter applies them and Ctrl+Z undoes a switch.
+
+## Notch
+
+Themes made with `hytheme create` or **New from wallpaper** use one notch at the top center instead of a bar. At rest it shows only the time. While music plays it adds the cover and bars that follow the sound, and the battery appears when it is low or charging. Hover for the date and battery, or for the song and its buttons. It grows into controls, apps, playback, themes, wallpapers and notifications. Click it for playback while music plays and for controls otherwise, right-click for themes, middle-click to toggle playback and scroll to change the volume. In the theme and wallpaper strips, scroll to browse and click to apply without moving the pointer; right-click or Tab swaps between the two, arrows and Enter work too, and Up and Down choose the colors for a wallpaper. Escape or an outside click closes it. Existing themes keep their bar. Choose Notch, Top bar or Left rail in the gallery, or set `shell` to `notch` or `classic`.
+
+## Applications
+
+Run `hytheme apps` with a native theme active or click the dock grid. Type a name, navigate with arrows and press Enter. Escape or an outside click dismisses the launcher. The theme's launcher setting selects grid or list mode. The dock uses the configured pins and shows up to five additional running application icons for window activation.
+
+## Switching themes
+
+With a theme active, run `hytheme switcher` for quick search or `hytheme overview` for a full-screen gallery. Use arrows and Enter to select, Escape to cancel, and Customize to edit the highlighted preset. The wallpaper changes with a circular reveal when switching presets and a diagonal wipe within a preset. Set speed to zero for instant changes.
+
+`hytheme wallpapers` searches theme images, Pictures, Pictures/Wallpapers, Wallpapers, the Hytheme data directory's wallpapers folder and /usr/share/backgrounds. From theme uses the saved colors, From wallpaper samples the image, and Keep current leaves the palette alone. Edit individual swatches in the gallery. Use Save as for a reusable preset. Applying a wallpaper changes the session without rewriting the source theme.
+
+Hover over active playback for transport buttons. Click the title to expand, middle-click to toggle playback, or right-click to switch themes. Paused playback keeps the artwork until the player closes. With no art, the pause symbol replaces it. All settings in `hytheme gallery` controls placement, scale, motion and content. A volume change uses PipeWire. Brightness helpers can write `Brightness 65%` to `$XDG_RUNTIME_DIR/hyprcus-brightness`. The history drawer (`hytheme notifications`) reads Mako history using busctl and does not replace your notification daemon.
+
+## Dependencies and scope
+
+Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Controls, Wayland and Hyprland 0.53.x. Sandbox uses dbus-run-session. Zenity supplies the native file and color dialogs. The integrated launcher uses Quickshell DesktopEntries. The terminal shortcut uses Foot. Wofi remains an optional external adapter. Install these separately using your distribution's packages. No Python interpreter is used in the native runtime. The old GTK implementation is available separately as `./hytheme-gtk` for migration. Reset it before applying a native theme.
+
+- Check distribution availability. The tested host is Ubuntu with Hyprland 0.53.3. Arch and Fedora are untested. Other versions are gated for live changes. Current Lua configurations need a separate backend, see [research](PLAN.md). Do not downgrade a working compositor to try this software.
+
+## Commands
+
+```sh
+hytheme create studio
+hytheme create hills --wallpaper ~/Pictures/hills.jpg
+hytheme duplicate studio evening
+hytheme list
+hytheme doctor
+hytheme validate studio
+hytheme preview studio                     # print PNG path
+hytheme preview studio --live 10
+hytheme apply studio
+hytheme random
+hytheme next
+hytheme current
+hytheme edit evening                          # open the editor
+hytheme duplicate studio ice
+hytheme edit studio --set rounding=8 --set gap=3 --save-as calm
+hytheme apply calm --wallpaper ~/Pictures/hills.jpg --auto --save-as hills
+hytheme apply studio --eco
+hytheme rollback
+hytheme reset
+hytheme export hills ./my-theme
+hytheme discover ./community
+hytheme import ./my-theme
+hytheme schedule --day studio --night evening --workspace 3=calm
+hytheme watch
+```
+
+The optional foreground watcher listens for workspace changes and rechecks local time at one-minute intervals. Day is 07:00–19:00 local. The focused workspace takes precedence and changes the entire session. Stop with Ctrl+C. Eco removes blur, shadows, motion and desktop widgets and uses an opaque shell. Static preview writes the wallpaper to a new PNG. Gallery thumbnails use screenshots when available. Use a live preview for exact edits.
+
+### Session behavior
+
+Switching reloads the on-disk Hyprland config, then sources a verified appearance fragment. This can run existing `exec` directives again and clear other runtime-only changes. Check your config first. No keybinding, monitor or input directives are generated. Existing panels and daemons are left running and may overlap. The shell targets one compositor-selected output. A manual reload clears overrides. Run `hytheme resume` to reapply the saved generation after reload or login. Optional bindings for Hyprland 0.53, if unused:
+
+```ini
+bind = SUPER CTRL, U, exec, ~/.local/bin/hytheme switcher
+bind = SUPER SHIFT, U, exec, ~/.local/bin/hytheme overview
+bind = SUPER ALT, U, exec, ~/.local/bin/hytheme wallpapers
+bind = SUPER ALT, N, exec, ~/.local/bin/hytheme notifications
+bind = SUPER CTRL, N, exec, ~/.local/bin/hytheme next
+```
+
+### Chrome setup
+
+With a theme active, click **Chrome** in the gallery or the full-screen overview, or run `hytheme chrome`. Choose **Copy path & open Chrome**. In Chrome, enable **Developer mode** and click **Load unpacked**. In the folder picker press Ctrl+L, Ctrl+V and select the folder. Keep the helper open until you paste. The helper refreshes the active theme file on later switches. Chrome still requires manually reloading the folder. This changes browser colors, not website content.
+
+To have Chrome follow every theme switch instead, run `sudo ./chrome-color install`, then apply a theme. This sets Chrome's `BrowserThemeColor` policy to the theme's background color. Chrome then says it is managed by your organization, every profile gets the color and other Chrome themes cannot be chosen. The installed root helper and its sudoers rule accept only a color or `off`/`uninstall`. Undo with `sudo ./chrome-color uninstall`.
+
+For scripts, `hytheme chrome --prepare` registers just the Chrome manifest and prints the directory without opening a window or touching the clipboard.
+
+### Application adapters
+
+The integrated launcher routes Foot, Kitty and Ghostty desktop entries through generated profiles. Existing terminals keep their original colors.
+
+Optional: `hytheme sync` registers a **Hyprcus Desktop** palette for T3 Code, Zed, VS Code (local color theme extension) and Chrome (theme manifest in `~/.local/share/hytheme/chrome`). Run once with a theme active. It creates files even for absent apps. Select the theme in each editor once. Chrome requires manual installation/reloading. Discord is unsupported. Updating the palette files does not guarantee that a running app will reload them.
+
+Sync runs after successful switches including preview and rollback, separately from the compositor transaction. A failed app update does not roll back the desktop. Hyprcus skips externally modified files. Reset removes unchanged generated files or restores the initial matching copy. The snapshots live in `~/.local/share/hytheme/app-sync`. Sandboxes cannot register integrations.
+
+
+Quickshell draws a wallpaper on the background layer. Existing wallpaper services may cover it. The shell handles workspace navigation, app search, quick controls, a media panel, desktop widgets. Optional helpers include wpctl, brightnessctl, playerctl, swaync-client and makoctl. It leaves the notification bus to the installed daemon. Hardware key events outside the shell do not generate its OSD.
+
+Adapters receive generated files in each generation. Use `hytheme launch foot`, `hytheme launch ghostty`, `hytheme launch kitty`, `hytheme launch wofi`, `hytheme launch rofi`, `hytheme launch fastfetch`, `hytheme launch waybar`, `hytheme launch swaync`, `hytheme launch gtk APP` or `hytheme launch qt APP`. Only launch one panel or notification daemon of each kind. GTK 3 and Qt Widgets styling is process-local. Single-instance apps, libadwaita and Qt Quick may ignore it. Icon and cursor settings apply to the shell or compatible child processes. Existing application processes do not automatically reload. `hytheme launch hyprlock` actually locks the session. Review the generated layout and confirm you have working authentication before use.
+
+### Recovery
+
+Run `hytheme rollback` to restore the previous generation, or `hytheme reset` to return to the on-disk configuration. If the compositor is unhealthy, exit the watcher and restart the session without resume. The CLI writes state to `~/.local/share/hytheme` or HYTHEME_HOME. Each generation includes a private copy of the standard hypr/hyprland.conf when present. Includes and alternate config entry points are never rewritten or backed up. Generations can contain private data and accumulate until manually archived. Never upload the state directory. Export only reviewed presets. To uninstall, reset and remove the installed symlink and io.github.Zolb646.Hyprcus.desktop entry from your user applications directory.
