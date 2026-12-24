@@ -102,6 +102,7 @@ Rectangle {
                 required property int index
                 width:apps.cellWidth;height:apps.cellHeight
                 readonly property bool row:launcher.columns===1
+                readonly property bool cut:label.truncated
                 readonly property bool selected:GridView.isCurrentItem
                 Rectangle {
                     anchors.fill:parent;anchors.margins:3;radius:Math.min(15,launcher.look.round)
@@ -123,6 +124,7 @@ Rectangle {
                         }
                     }
                     Text {
+                        id:label
                         text:entry.modelData.name;textFormat:Text.PlainText
                         color:entry.selected?launcher.accent:launcher.look.ink;font.family:launcher.look.family;font.pixelSize:entry.row?14:13
                         width:parent.width-(entry.row?72:10)
@@ -130,10 +132,13 @@ Rectangle {
                         elide:Text.ElideRight;horizontalAlignment:entry.row?Text.AlignLeft:Text.AlignHCenter
                     }
                 }
-                ToolTip.visible:over.hovered && entry.modelData.name.length>15
+                ToolTip.visible:!launcher.embedded && over.hovered && entry.modelData.name.length>15
                 ToolTip.delay:450
                 ToolTip.text:entry.modelData.name
-                HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
+                HoverHandler {
+                    id:over;cursorShape:Qt.PointingHandCursor
+                    onHoveredChanged:if(hovered)tip.entry=entry;else if(tip.entry===entry)tip.entry=null
+                }
                 TapHandler {onTapped:launcher.choose(entry.index)}
             }
         }
@@ -144,5 +149,13 @@ Rectangle {
             Item {Layout.fillWidth:true}
             Text {text:"↑ ↓   Navigate       ↵   Open";font.family:launcher.look.family;font.pixelSize:12;color:launcher.look.muted}
         }
+    }
+    // The island shows a cut name in its own colors instead of the toolkit's yellow box.
+    ToolTip {
+        id:tip
+        property Item entry
+        parent:entry??launcher;visible:launcher.embedded&&!!entry?.cut;delay:450;padding:8
+        contentItem:Text {text:tip.entry?.modelData.name??"";textFormat:Text.PlainText;color:launcher.look.ink;font.family:launcher.look.family;font.pixelSize:12}
+        background:Rectangle {radius:Math.min(9,launcher.look.round);color:launcher.look.raised;border.width:1;border.color:launcher.look.line}
     }
 }
