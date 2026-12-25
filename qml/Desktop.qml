@@ -330,10 +330,32 @@ ShellRoot {
         WlrLayershell.namespace:root.ns+"-dock"
         color:"transparent"
         anchors {bottom:root.t.dock==="bottom";left:root.t.dock==="left";right:root.t.dock==="right"}
-        margins {bottom:10;left:10;right:10}
-        implicitWidth:dock.width;implicitHeight:dock.height
+        id:shelf
+        readonly property string side: root.t.dock
+        readonly property bool hides: root.t.dock_mode==="hide"
+        readonly property bool out: !hides||near.hovered||linger.running
+        // Zero still keeps clear of a bar on the same edge, but moves no windows.
+        exclusiveZone:root.t.dock_mode==="reserve"?(side==="bottom"?implicitHeight:implicitWidth):0
+        implicitWidth:dock.width+(side==="bottom"?0:10);implicitHeight:dock.height+(side==="bottom"?10:0)
+        // While hidden only a thin strip at the edge takes the pointer.
+        mask:Region {
+            x:!shelf.out&&shelf.side==="right"?shelf.width-4:0
+            y:!shelf.out&&shelf.side==="bottom"?shelf.height-4:0
+            width:!shelf.out&&shelf.side!=="bottom"?4:shelf.width
+            height:!shelf.out&&shelf.side==="bottom"?4:shelf.height
+        }
+        Timer {id:linger;interval:350}
+        Item {
+            anchors.fill:parent
+            HoverHandler {id:near;onHoveredChanged:if(!hovered)linger.restart()}
+        }
         Dock {
             id:dock
+            readonly property int rest: shelf.side==="left"?10:0
+            x:shelf.out||shelf.side==="bottom"?rest:shelf.side==="left"?-width:shelf.width
+            y:shelf.out||shelf.side!=="bottom"?0:shelf.height
+            Behavior on x {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
+            Behavior on y {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
             pins:root.modules(root.t.pins)
             vertical:root.t.dock!=="bottom"
             look:root.look

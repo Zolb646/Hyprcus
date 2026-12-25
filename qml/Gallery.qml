@@ -21,6 +21,7 @@ FloatingWindow {
     property int index: 0
     property var theme: null
     property var edits: ({})
+    property var sent: ({})
     property string status: ""
     property string current: Quickshell.env("HC_KEY")
     property string wanted: ""
@@ -46,7 +47,7 @@ FloatingWindow {
         if(job.running||(!theme&&!["create","import","reset"].includes(args[0])))return
         if(["apply","preview","edit"].includes(args[0]))
             for(const k in edits)args.push("--set",k+"="+JSON.stringify(edits[k]))
-        status=""
+        status="";sent=Object.assign({},edits)
         job.command=[bin,...args];job.running=true
     }
     function apply() {run(["apply",key])}
@@ -71,14 +72,14 @@ FloatingWindow {
             return
         }
         setField("color_mode",mode)
-        if(mode==="original")setField("palette",rows[index].theme.palette)
+        if(mode==="original")setField("palette",rows[index].palette)
     }
     function pickWallpaper(mode) {chooser.choose(mode,["--file-selection","--title=Choose a wallpaper","--file-filter=Images | *.png *.jpg *.jpeg *.webp"])}
     function importFolder() {chooser.choose("import",["--file-selection","--directory","--title=Import a theme folder"])}
     function slug(text) {return text.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^[^a-z]+|-+$/g,"").slice(0,48).replace(/-+$/,"")}
     function title(k) {
         return ({gap:"Gaps",rounding:"Corners",border:"Border",blur:"Blur",speed:"Speed",outer:"Screen edge",shadow:"Shadow",active:"Focused opacity",inactive:"Other opacity",angle:"Border angle",alpha:"Panel opacity",margin:"Bar margin",height:"Bar height",radius:"Panel corners",workspace_count:"Workspaces",island_size:"Island size",
-            edge:"Bar position",surface:"Surface",island_open:"Opens on",island_clock:"Clock",dock:"Dock",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
+            edge:"Bar position",surface:"Surface",island_open:"Opens on",island_clock:"Clock",dock:"Dock",dock_mode:"Dock behavior",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
             font:"Font",icons:"Icon theme",cursor:"Cursor theme",modules:"Bar modules",pins:"Dock pins",quick:"Quick controls",curve:"Animation curve",components:"App overrides"})[k]??k
     }
 
@@ -93,7 +94,8 @@ FloatingWindow {
             const pick=win.wanted||win.current
             const i=win.rows.findIndex(row=>row.key===pick)
             win.wanted=""
-            win.select(i>=0?i:0)
+            // Changes made while a switch ran are not saved yet, so leave them on screen.
+            if(!catalog.loaded||i!==win.index||!Object.keys(win.edits).length)win.select(i>=0?i:0)
             const initial=JSON.parse(Quickshell.env("HC_EDIT")||"null")
             if(initial&&!catalog.loaded){win.theme=initial;win.edits=Object.assign({},initial)}
             catalog.loaded=true
@@ -106,7 +108,13 @@ FloatingWindow {
         onExited:(code,state)=>{
             const op=command[1]
             if(code!==0){win.wanted="";win.status=failure.text.trim()||"That did not work.";return}
-            if(op==="apply"){win.current=command[2];win.switched=true}
+            if(op==="apply"){
+                win.current=command[2];win.switched=true
+                const left={}
+                for(const k in win.edits)if(JSON.stringify(win.edits[k])!==JSON.stringify(win.sent[k]))left[k]=win.edits[k]
+                win.edits=left
+            }
+            if(["apply","rollback"].includes(op)){win.wanted=win.key;catalog.running=true}
             if(op==="reset"){win.current="default";win.switched=true}
             if(op==="rollback"){win.switched=false;readCurrent.running=true}
             if(["create","edit","import"].includes(op)){naming.close();catalog.running=true}
@@ -526,15 +534,16 @@ FloatingWindow {
                             Range {required property string modelData;field:modelData;width:body.width}
                         }
                         Repeater {
-                            model:win.more?["layout","motion","dock","desktop",...(win.notch?[]:["edge","indicator","island","island_motion","island_content"])]:[]
+                            model:win.more?["layout","motion","dock","dock_mode","desktop",...(win.notch?[]:["edge","indicator","island","island_motion","island_content"])]:[]
                             Column {
                                 id:group
+                                visible:modelData!=="dock_mode"||win.shown.dock!=="off"
                                 required property string modelData
                                 width:body.width;topPadding:8
                                 Copy {text:win.title(group.modelData);color:win.look.muted;font.pixelSize:13}
                                 Choice {
                                     width:parent.width;value:win.shown[group.modelData]
-                                    options:win.schema.choices[group.modelData].map(x=>[x,({slidevert:"Slide up",slidefade:"Slide and fade"})[x]??x[0].toUpperCase()+x.slice(1)])
+                                    options:win.schema.choices[group.modelData].map(x=>[x,({slidevert:"Slide up",slidefade:"Slide and fade",hide:"Auto hide",float:"Over windows",reserve:"Keep space"})[x]??x[0].toUpperCase()+x.slice(1)])
                                     onPicked:option=>win.setField(group.modelData,option)
                                 }
                             }
@@ -573,6 +582,7 @@ FloatingWindow {
                                 if(win.current==="default")win.status="Apply a theme before connecting Chrome."
                                 else Quickshell.execDetached([win.bin,"chrome"])
                             }}
+                            Line {visible:!!win.rows[win.index]?.changed;name:"Remove my changes to this theme";onFired:{win.edits={};win.run(["apply",win.key,"--original"])}}
                             Line {name:"Restore my own desktop";onFired:win.run(["reset"])}
                         }
                     }

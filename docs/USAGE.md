@@ -65,6 +65,7 @@ hytheme duplicate studio ice
 hytheme edit studio --set rounding=8 --set gap=3 --save-as calm
 hytheme apply calm --wallpaper ~/Pictures/hills.jpg --auto --save-as hills
 hytheme apply studio --eco
+hytheme apply studio --original              # drop your saved changes
 hytheme rollback
 hytheme reset
 hytheme export hills ./my-theme
@@ -110,5 +111,7 @@ Quickshell draws a wallpaper on the background layer. Existing wallpaper service
 Adapters receive generated files in each generation. Use `hytheme launch foot`, `hytheme launch ghostty`, `hytheme launch kitty`, `hytheme launch wofi`, `hytheme launch rofi`, `hytheme launch fastfetch`, `hytheme launch waybar`, `hytheme launch swaync`, `hytheme launch gtk APP` or `hytheme launch qt APP`. Only launch one panel or notification daemon of each kind. GTK 3 and Qt Widgets styling is process-local. Single-instance apps, libadwaita and Qt Quick may ignore it. Icon and cursor settings apply to the shell or compatible child processes. Existing application processes do not automatically reload. `hytheme launch hyprlock` actually locks the session. Review the generated layout and confirm you have working authentication before use.
 
 ### Recovery
+
+Changes you apply to a theme, from the gallery or with `--set` and `--wallpaper`, are saved in `~/.local/share/hytheme/tweaks` and used whenever that theme is applied again. The theme itself is not edited. `--eco` and previews are not saved.
 
 Run `hytheme rollback` to restore the previous generation, or `hytheme reset` to return to the on-disk configuration. If the compositor is unhealthy, exit the watcher and restart the session without resume. The CLI writes state to `~/.local/share/hytheme` or HYTHEME_HOME. Each generation includes a private copy of the standard hypr/hyprland.conf when present. Includes and alternate config entry points are never rewritten or backed up. Generations can contain private data and accumulate until manually archived. Never upload the state directory. Export only reviewed presets. To uninstall, reset and remove the installed symlink and io.github.Zolb646.Hyprcus.desktop entry from your user applications directory.

@@ -148,7 +148,60 @@ pub fn validate(t: &V) -> Result<()> {
     }
     Ok(())
 }
+fn tweaks(k: &str) -> PathBuf {
+    data().join("tweaks").join(format!("{k}.json"))
+}
+/// Whether the user changed this theme when applying it.
+pub fn changed(k: &str) -> bool {
+    tweaks(k).is_file()
+}
+/// Keep what the user changed about a theme, so every later switch to it uses the same choices.
+pub fn remember(k: &str, t: &V) -> Result<()> {
+    let base = stock(k)?;
+    let own: serde_json::Map<String, V> = t
+        .as_object()
+        .context("Expected theme object")?
+        .iter()
+        .filter(|(field, v)| base.get(field.as_str()).is_some_and(|b| b != *v))
+        .map(|(field, v)| (field.clone(), v.clone()))
+        .collect();
+    let path = tweaks(k);
+    if own.is_empty() {
+        return forget(k);
+    }
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer_pretty(&mut file, &own)?;
+    file.persist(path)?;
+    Ok(())
+}
+pub fn forget(k: &str) -> Result<()> {
+    match fs::remove_file(tweaks(k)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+/// A theme with the user's own changes on top.
 pub fn load(k: &str) -> Result<V> {
+    let base = stock(k)?;
+    let Ok(own) = fs::read(tweaks(k)) else {
+        return Ok(base);
+    };
+    let mut t = base.clone();
+    if let Ok(own) = serde_json::from_slice::<serde_json::Map<String, V>>(&own) {
+        t.as_object_mut().unwrap().extend(own);
+    }
+    Ok(match validate(&t) {
+        Ok(()) => t,
+        Err(e) => {
+            eprintln!("Ignoring saved changes to {k}: {e}");
+            base
+        }
+    })
+}
+/// A theme exactly as its package describes it.
+pub fn stock(k: &str) -> Result<V> {
     id(k)?;
     let p = root().join("themes").join(k);
     read_theme(
@@ -220,6 +273,12 @@ pub fn save(mut t: V, out: &Path) -> Result<()> {
     )?;
     ensure!(!out.try_exists()?, "Destination exists");
     fs::rename(tmp.path(), out)?;
+    // A new theme must not inherit changes made to an older one with the same name.
+    if let Some(k) = out.file_name().and_then(|k| k.to_str())
+        && out.parent() == Some(&data().join("themes"))
+    {
+        forget(k)?
+    }
     Ok(())
 }
 pub fn blank() -> V {

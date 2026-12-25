@@ -140,6 +140,9 @@ struct Options {
     auto: bool,
     #[arg(long)]
     save_as: Option<String>,
+    /// Drop your saved changes and use the theme as it was made.
+    #[arg(long)]
+    original: bool,
     #[arg(long)]
     live: Option<u64>,
     #[arg(long)]
@@ -334,7 +337,7 @@ fn main() -> Result<()> {
                     } else {
                         model::wall(&t)?
                     };
-                    rows.push(json!({"key":k,"theme":t,"image":img}))
+                    rows.push(json!({"key":k,"theme":t,"image":img,"changed":model::changed(&k),"palette":model::stock(&k)?["palette"]}))
                 }
             }
             if matches!(cmd, Catalog) {
@@ -400,6 +403,18 @@ fn main() -> Result<()> {
                 None,
                 None,
             )?;
+            // Undo also takes back the changes the undone switch saved.
+            if matches!(cmd, Rollback)
+                && let Some(dir) = session::current()?
+            {
+                let k = fs::read_to_string(dir.join("id"))?;
+                if model::stock(&k).is_ok() {
+                    model::remember(
+                        &k,
+                        &serde_json::from_slice(&fs::read(dir.join("theme.json"))?)?,
+                    )?
+                }
+            }
         }
         Next | Random => {
             let mut keys = model::list()?;
@@ -426,7 +441,11 @@ fn main() -> Result<()> {
             println!("{k}")
         }
         Apply(o) | Preview(o) | Edit(o) | Palette(o) => {
-            let mut t = model::load(&o.theme)?;
+            let mut t = if o.original {
+                model::stock(&o.theme)?
+            } else {
+                model::load(&o.theme)?
+            };
             set_fields(&mut t, &o.set)?;
             if let Some(w) = &o.wallpaper {
                 t["wallpaper"] = json!(w.canonicalize()?)
@@ -480,7 +499,10 @@ fn main() -> Result<()> {
                     "Use preview --live 1..300"
                 )
             }
-            let path = session::switch("", Some((k, t)), None)?;
+            let path = session::switch("", Some((k, t.clone())), None)?;
+            if matches!(cmd, Apply(_)) && !o.eco && o.save_as.is_none() {
+                model::remember(k, &t)?
+            }
             if let Some(n) = o.live {
                 std::thread::sleep(std::time::Duration::from_secs(n));
                 session::switch("rollback", None, path.as_ref())?;

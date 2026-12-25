@@ -86,6 +86,7 @@
     "layout": "dwindle",
     "motion": "slide",
     "dock": "off",
+    "dock_mode": "hide",
     "desktop": "none",
     "indicator": "dots",
     "panel": "left",
@@ -121,6 +122,11 @@
       "slidevert",
       "fade",
       "slidefade"
+    ],
+    "dock_mode": [
+      "hide",
+      "float",
+      "reserve"
     ],
     "dock": [
       "off",

@@ -330,3 +330,33 @@ fn interface_colors_come_from_the_theme() {
         }
     }
 }
+
+#[test]
+fn saved_changes_stay_with_the_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let row = |key: &str| -> serde_json::Value {
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&cli(p, &["catalog"], true)).unwrap();
+        rows.into_iter().find(|r| r["key"] == key).unwrap()
+    };
+    let before = row("stillwater");
+    assert_eq!(before["changed"], false);
+    assert_eq!(before["theme"]["dock_mode"], "hide");
+    let tweaks = p.join("data/tweaks");
+    fs::create_dir_all(&tweaks).unwrap();
+    let file = tweaks.join("stillwater.json");
+    fs::write(&file, r#"{"dock":"bottom","rounding":19}"#).unwrap();
+    let after = row("stillwater");
+    assert_eq!(after["changed"], true);
+    assert_eq!(after["theme"]["dock"], "bottom");
+    assert_eq!(after["theme"]["rounding"], 19);
+    assert_eq!(after["theme"]["name"], before["theme"]["name"]);
+    // Changes that no longer fit must not make the theme unusable.
+    fs::write(&file, r#"{"dock":"ceiling"}"#).unwrap();
+    assert_eq!(row("stillwater")["theme"], before["theme"]);
+    // A new theme does not pick up changes left by an old one of the same name.
+    fs::write(tweaks.join("fresh.json"), r#"{"dock":"bottom"}"#).unwrap();
+    cli(p, &["create", "fresh"], true);
+    assert_eq!(row("fresh")["theme"]["dock"], "off");
+}
