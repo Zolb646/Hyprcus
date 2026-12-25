@@ -233,16 +233,13 @@ ShellRoot {
         }
     }
     PanelWindow {
+        id:wallpaper
         WlrLayershell.namespace:root.ns+"-wall"
         WlrLayershell.layer:WlrLayer.Background
         exclusionMode:ExclusionMode.Ignore
         anchors {left:true;right:true;top:true;bottom:true}
         Backdrop {anchors.fill:parent;animate:root.t.speed>0}
-        Column {
-            visible:root.t.desktop!=="none" && (root.t.desktop!=="media"||!!root.player);anchors.right:parent.right;anchors.rightMargin:110;anchors.verticalCenter:parent.verticalCenter
-            Text {text:Qt.formatDateTime(clock.date,"dddd   d MMMM").toUpperCase();font.letterSpacing:2;color:root.fg}
-            Text {text:root.t.desktop==="stats"?"RAM   "+root.ram:root.t.desktop==="media"?root.title.slice(0,22):Qt.formatDateTime(clock.date,"HH:mm");font.pixelSize:root.t.desktop==="clock"?72:32;color:root.fg;font.weight:300;textFormat:Text.PlainText}
-        }
+        Widget {shell:root;now:clock.date;output:wallpaper.screen?.name??""}
     }
     PanelWindow {
         id:bar

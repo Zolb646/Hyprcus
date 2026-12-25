@@ -206,6 +206,7 @@ pub fn switch(
             "Rail.qml",
             "Day.qml",
             "Today.qml",
+            "Widget.qml",
             "Lyrics.qml",
             "Controls.qml",
             "Player.qml",
