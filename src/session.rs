@@ -90,10 +90,38 @@ fn stop(dir: &Path) {
 fn namespace(dir: &Path) -> String {
     format!("hyprcus-{}", dir.file_name().unwrap().to_string_lossy())
 }
+// A shell started from a terminal that lives in its own systemd scope, such as an editor's,
+// is killed when that scope stops. Where systemd can give the shell a scope of its own it gets one.
+fn own_scope(cmd: Command) -> Command {
+    let scope = ["--user", "--scope", "--quiet", "--collect"];
+    let works = Command::new("systemd-run")
+        .args(scope)
+        .arg("true")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !works {
+        return cmd;
+    }
+    // systemd-run replaces itself with the command, so the recorded pid is still the shell's.
+    let mut run = Command::new("systemd-run");
+    run.args(scope)
+        .arg("--")
+        .arg(cmd.get_program())
+        .args(cmd.get_args());
+    for (k, v) in cmd.get_envs() {
+        if let Some(v) = v {
+            run.env(k, v);
+        }
+    }
+    run
+}
 fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     let tag = namespace(dir);
     let log = fs::File::create(dir.join("shell.log"))?;
-    let mut launch = qs(&dir.join("shell.qml"))?;
+    let mut launch = own_scope(qs(&dir.join("shell.qml"))?);
     // Only call async-signal-safe setsid between fork and exec.
     // Keep the shell alive after its launching terminal closes.
     unsafe {
