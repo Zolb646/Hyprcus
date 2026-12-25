@@ -175,7 +175,7 @@ Item {
                 }
                 IconImage {
                     id:icon
-                    readonly property string name:DesktopEntries.heuristicLookup(start.front?.appId??"")?.icon??""
+                    readonly property string name:DesktopEntries.applications.values.length?DesktopEntries.heuristicLookup(start.front?.appId??"")?.icon??"":""
                     visible:ends.vertical&&!!source.toString()
                     anchors.horizontalCenter:parent.horizontalCenter;y:10
                     implicitSize:24;asynchronous:true

@@ -335,32 +335,39 @@ ShellRoot {
         readonly property bool hides: root.t.dock_mode==="hide"
         readonly property bool out: !hides||near.hovered||linger.running
         // Zero still keeps clear of a bar on the same edge, but moves no windows.
-        exclusiveZone:root.t.dock_mode==="reserve"?(side==="bottom"?implicitHeight:implicitWidth):0
-        implicitWidth:dock.width+(side==="bottom"?0:10);implicitHeight:dock.height+(side==="bottom"?10:0)
+        exclusiveZone:root.t.dock_mode==="reserve"?(side==="bottom"?deep:wide):0
+        // The dock and its gap to the edge. The rest of the window only shows names and lets clicks through.
+        readonly property int wide: dock.width+(side==="bottom"?0:10)
+        readonly property int deep: dock.height+(side==="bottom"?10:0)
+        readonly property int left: side==="bottom"?70:side==="right"?dock.room:0
+        readonly property int top: side==="bottom"?dock.room:0
+        implicitWidth:wide+(side==="bottom"?140:dock.room);implicitHeight:deep+top
         // While hidden only a thin strip at the edge takes the pointer.
         mask:Region {
-            x:!shelf.out&&shelf.side==="right"?shelf.width-4:0
-            y:!shelf.out&&shelf.side==="bottom"?shelf.height-4:0
-            width:!shelf.out&&shelf.side!=="bottom"?4:shelf.width
-            height:!shelf.out&&shelf.side==="bottom"?4:shelf.height
+            x:!shelf.out&&shelf.side==="right"?shelf.width-4:shelf.left
+            y:!shelf.out&&shelf.side==="bottom"?shelf.height-4:shelf.top
+            width:!shelf.out&&shelf.side!=="bottom"?4:shelf.wide
+            height:!shelf.out&&shelf.side==="bottom"?4:shelf.deep
         }
         Timer {id:linger;interval:350}
         Item {
             anchors.fill:parent
+            // The dock has to be inside: icons take the hover from anything that is not their parent.
             HoverHandler {id:near;onHoveredChanged:if(!hovered)linger.restart()}
-        }
-        Dock {
-            id:dock
-            readonly property int rest: shelf.side==="left"?10:0
-            x:shelf.out||shelf.side==="bottom"?rest:shelf.side==="left"?-width:shelf.width
-            y:shelf.out||shelf.side!=="bottom"?0:shelf.height
-            Behavior on x {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
-            Behavior on y {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
-            pins:root.modules(root.t.pins)
-            vertical:root.t.dock!=="bottom"
-            look:root.look
-            animate:root.t.speed>0
-            onLaunch:key=>root.action(key)
+            Dock {
+                id:dock
+                side:shelf.side
+                readonly property int rest: shelf.side==="left"?10:shelf.left
+                x:shelf.out||shelf.side==="bottom"?rest:shelf.side==="left"?-width:shelf.width
+                y:shelf.out||shelf.side!=="bottom"?shelf.top:shelf.height
+                Behavior on x {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
+                Behavior on y {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
+                pins:root.modules(root.t.pins)
+                vertical:root.t.dock!=="bottom"
+                look:root.look
+                animate:root.t.speed>0
+                onLaunch:key=>root.action(key)
+            }
         }
     }
     component Caption: Text {
