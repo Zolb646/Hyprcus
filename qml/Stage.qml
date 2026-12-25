@@ -103,7 +103,7 @@ Item {
                 model:(stage.theme.tabs??[]).filter(k=>k!=="media")
                 Label {
                     required property string modelData
-                    text:({controls:"\ue429",apps:"\ue5c3",themes:"\ue40a",walls:"\ue3f4",notifications:"\ue7f4"})[modelData]??""
+                    text:({controls:"\ue429",today:"\ue878",apps:"\ue5c3",themes:"\ue40a",walls:"\ue3f4",notifications:"\ue7f4"})[modelData]??""
                     font.family:skin.look.symbols;font.pixelSize:20;font.weight:400;color:skin.look.muted
                 }
             }

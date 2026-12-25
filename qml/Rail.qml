@@ -31,6 +31,8 @@ Column {
             readonly property string page:modelData[0]
             readonly property bool here:!!rail.shell.panel&&rail.deck.tab===page
             readonly property bool cover:page==="media"&&art.status===Image.Ready
+            // A running timer counts down in place of the icon.
+            readonly property bool count:page==="today"&&rail.shell.day.timing
             width:rail.width;height:rail.cell
             Accessible.role:Accessible.PageTab
             Accessible.name:modelData[2]
@@ -41,9 +43,14 @@ Column {
                 Behavior on color {ColorAnimation {duration:rail.look.pace*.4}}
             }
             Text {
-                anchors.centerIn:parent;visible:!tab.cover;text:tab.modelData[1]
+                anchors.centerIn:parent;visible:!tab.cover&&!tab.count;text:tab.modelData[1]
                 font.family:rail.look.symbols;font.pixelSize:20
                 color:tab.here||over.hovered?rail.look.ink:rail.look.muted
+            }
+            Text {
+                anchors.centerIn:parent;visible:tab.count;text:rail.shell.day.clock
+                font.family:rail.look.family;font.pixelSize:rail.shell.day.left<3600000?12:10;font.weight:700;font.features:({tnum:1})
+                color:rail.shell.day.ticking?rail.look.accent:rail.look.muted
             }
             ClippingRectangle {
                 anchors.centerIn:parent;visible:tab.cover;width:24;height:24;radius:7;color:"transparent"

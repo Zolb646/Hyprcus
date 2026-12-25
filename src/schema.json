@@ -11,6 +11,7 @@
     "tabs": [
       "controls",
       "media",
+      "today",
       "apps",
       "themes",
       "walls",
@@ -244,7 +245,7 @@
     ]
   },
   "parts": {
-    "tabs": ["controls","media","apps","themes","walls","notifications"],
+    "tabs": ["controls","media","today","apps","themes","walls","notifications"],
     "quick": [
       "volume",
       "brightness",

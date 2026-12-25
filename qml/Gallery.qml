@@ -475,7 +475,7 @@ FloatingWindow {
                         Flow {
                             width:parent.width;spacing:6
                             Repeater {
-                                model:[["controls","Controls"],["media","Music"],["apps","Apps"],["themes","Themes"],["walls","Wallpapers"],["notifications","Notifications"]]
+                                model:[["controls","Controls"],["media","Music"],["today","Today"],["apps","Apps"],["themes","Themes"],["walls","Wallpapers"],["notifications","Notifications"]]
                                 Rectangle {
                                     id:chip
                                     required property var modelData

@@ -29,6 +29,8 @@ ShellRoot {
     readonly property var player:playing??(lastPlayed&&Mpris.players.values.includes(lastPlayed)&&valid(lastPlayed)&&lastPlayed.playbackState===MprisPlaybackState.Paused?lastPlayed:null)
     readonly property bool picking:["overview","walls","themes"].includes(panel)
     Island {id:dynamicIsland;shell:root}
+    readonly property Day day: Day {}
+    readonly property Lyrics lyrics: Lyrics {shell:root}
     readonly property bool canScrub: !!player?.canSeek && !!player?.lengthSupported && player.length>0
     readonly property bool islandMode: ["glass","monochrome","cyberpunk"].includes(style)
     readonly property bool square: ["void","retro","cyberpunk","productivity"].includes(style)
@@ -102,6 +104,7 @@ ShellRoot {
         function notifications():void {root.show("notifications")}
         function overview():void {root.show("overview")}
         function walls():void {root.show("walls")}
+        function today():void {root.show("today")}
         function media():void {root.show("media")}
         function close():void {root.panel=""}
         function state():string {return root.panel}

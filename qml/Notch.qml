@@ -28,6 +28,7 @@ PanelWindow {
     readonly property bool warn: cell&&!plugged&&charge<.16
     // A full battery on the charger is not news.
     readonly property bool power: cell&&(warn||battery.state===UPowerDeviceState.Charging)
+    readonly property bool timing: shell.day.timing
     readonly property bool open: shell.panel!==""
     readonly property bool level: !open&&!!levels.level
     property bool peek: false
@@ -267,7 +268,7 @@ PanelWindow {
                 if(win.open)return
                 if(e.button===Qt.RightButton)win.shell.show("themes")
                 else if(e.button===Qt.MiddleButton)win.player?.togglePlaying()
-                else win.shell.show(win.playing?"media":"controls")
+                else win.shell.show(win.playing?"media":win.timing?"today":"controls")
             }
             onWheel:e=>{
                 const audio=win.shell.sink?.audio
@@ -283,15 +284,23 @@ PanelWindow {
                 x:win.vertical?(rest.width-width)/2:9;y:win.vertical?12:(rest.height-height)/2
             }
             Loader {
-                visible:win.playing
+                visible:win.playing&&!win.timing
                 x:win.vertical?(rest.width-width)/2:rest.width-width-14;y:win.vertical?rest.height-height-14:(rest.height-height)/2
                 Component.onCompleted:setSource("Meter.qml",{
-                    node:Qt.binding(()=>win.shell.sink),live:Qt.binding(()=>rest.shown&&win.playing),
+                    node:Qt.binding(()=>win.shell.sink),live:Qt.binding(()=>rest.shown&&win.playing&&!win.timing),
                     tint:Qt.binding(()=>win.look.accent)
                 })
             }
+            Row {
+                // Takes the place of the sound bars while music plays.
+                visible:win.timing;spacing:6
+                anchors.verticalCenter:parent.verticalCenter
+                x:win.playing?parent.width-width-14:(parent.width-width)/2
+                Sign {anchors.verticalCenter:parent.verticalCenter;text:"\ue425";font.pixelSize:17;color:win.look.accent}
+                Word {text:win.shell.day.clock;font.pixelSize:14;font.features:({tnum:1});color:win.shell.day.ticking?win.look.ink:win.look.muted}
+            }
             Grid {
-                visible:!win.playing&&win.power
+                visible:!win.playing&&win.power&&!win.timing
                 anchors.centerIn:parent;columns:win.vertical?1:2;spacing:8
                 horizontalItemAlignment:Grid.AlignHCenter;verticalItemAlignment:Grid.AlignVCenter
                 Battery {}

@@ -18,7 +18,7 @@ Item {
     readonly property bool upright: shell.vertical
     // On a side edge the tabs are on the rail; only a title is left above the page.
     readonly property int head: upright?52:66
-    readonly property var names: ({controls:["\ue429","Controls"],media:["\ue405","Now playing"],apps:["\ue5c3","Apps"],
+    readonly property var names: ({controls:["\ue429","Controls"],media:["\ue405","Now playing"],today:["\ue878","Today"],apps:["\ue5c3","Apps"],
         themes:["\ue40a","Themes"],walls:["\ue3f4","Wallpapers"],notifications:["\ue7f4","Notifications"]})
     readonly property var entries: (shell.t.tabs??Object.keys(names)).filter(k=>names[k]&&(k!=="media"||player)).map(k=>[k,...names[k]])
     readonly property string tab: page==="overview"?"themes":page
@@ -29,6 +29,7 @@ Item {
     readonly property var sizes: ({
         controls:[broad,head+controls.implicitHeight+22],
         media:[broad,(upright?18:head)+media.implicitHeight+24],
+        today:[broad,head+today.implicitHeight+20],
         apps:[broad,Math.min(470,tallest)],
         notifications:[broad,Math.min(tallest,head+(inbox.item?.wanted??110))],
         pick:pick.item?[pick.item.wanted[0],lead+pick.item.wanted[1]]:[broad,330]
@@ -39,13 +40,14 @@ Item {
     property bool appsUsed: false
     function sync() {
         if(!shell.panel)return
-        page=["media","apps","notifications","themes","walls","overview"].includes(shell.panel)?shell.panel:"controls"
+        page=["media","today","apps","notifications","themes","walls","overview"].includes(shell.panel)?shell.panel:"controls"
         if(page==="apps")appsUsed=true
     }
     function open() {
         sync()
         if(page==="apps")apps.item?.open()
         else if(picking)pick.item?.open()
+        else if(page==="today")today.open()
         else if(page==="notifications"&&inbox.item)inbox.item.forceActiveFocus()
         else forceActiveFocus()
     }
@@ -98,6 +100,14 @@ Item {
         }
     }
     Sheet {
+        name:"today"
+        Today {
+            id:today
+            x:20;y:deck.head;width:parent.width-40;height:implicitHeight
+            shell:deck.shell;look:deck.home;now:deck.now;upright:deck.upright
+        }
+    }
+    Sheet {
         name:"apps"
         Loader {
             id:apps
@@ -136,7 +146,7 @@ Item {
     }
     RowLayout {
         id:tabs
-        readonly property var page:({controls:controls,media:media,apps:apps,notifications:inbox,pick:pick})[deck.sheet].parent
+        readonly property var page:({controls:controls,media:media,today:today,apps:apps,notifications:inbox,pick:pick})[deck.sheet].parent
         x:page.x+18;y:page.y+16;width:page.width-40;height:34;spacing:2
         enabled:deck.live
         visible:!deck.upright||deck.sheet!=="pick"&&deck.sheet!=="media"
