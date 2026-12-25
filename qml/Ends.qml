@@ -13,6 +13,8 @@ Item {
     required property var look
     required property date now
     property bool finish: false
+    // Off while the island itself shows the time.
+    property bool clock: true
     property string surface: "black"
     property Item frost: null
     readonly property bool vertical: shell.vertical
@@ -259,7 +261,7 @@ Item {
                 }
             }
             Word {
-                visible:ends.shell.t.island_clock==="date"
+                visible:ends.clock&&ends.shell.t.island_clock==="date"
                 text:Qt.formatDateTime(ends.now,ends.vertical?"ddd\nd":"ddd d MMM")
                 height:ends.vertical?implicitHeight:ends.depth;width:ends.vertical?ends.depth:implicitWidth
                 horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
@@ -267,6 +269,7 @@ Item {
             }
             Cell {
                 id:time
+                visible:ends.clock
                 along:ends.vertical?hours.height*2+2:hours.width
                 name:Qt.formatDateTime(ends.now,"dddd d MMMM, HH:mm")
                 Figures {

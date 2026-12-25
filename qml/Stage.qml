@@ -141,7 +141,11 @@ Item {
             }
             Label {text:"80";font.pixelSize:stage.side?11:13;color:skin.look.ink}
         }
-        Label {text:Qt.formatDateTime(stage.now,stage.side?"HH\nmm":"HH:mm");color:skin.look.ink}
+        Label {visible:stage.side;text:Qt.formatDateTime(stage.now,"HH\nmm");color:skin.look.ink}
+    }
+    Label {
+        visible:stage.notch&&!stage.side;anchors.horizontalCenter:parent.horizontalCenter
+        y:skin.middle(height,stage.height);text:Qt.formatDateTime(stage.now,"HH:mm");font.pixelSize:14;color:skin.look.ink
     }
     Rectangle {
         visible:!stage.notch&&!stage.upright

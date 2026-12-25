@@ -29,6 +29,9 @@ PanelWindow {
     // A full battery on the charger is not news.
     readonly property bool power: cell&&(warn||battery.state===UPowerDeviceState.Charging)
     readonly property bool timing: shell.day.timing
+    // With nothing else to show the island is the clock, and the end leaves it out.
+    readonly property bool idle: !vertical&&!playing&&!power&&!timing
+    readonly property bool dated: t.island_clock==="date"
     readonly property bool open: shell.panel!==""
     readonly property bool level: !open&&!!levels.level
     property bool peek: false
@@ -44,7 +47,7 @@ PanelWindow {
     property var deckSize: [560,320]
     Binding {target:win;property:"deckSize";value:deck.wanted;when:win.open;restoreMode:Binding.RestoreNone}
     readonly property var sizes: ({
-        rest:vertical?[0,160]:[playing?148:power?128:120,32],
+        rest:vertical?[0,160]:[playing?148:power?128:idle&&dated?176:120,32],
         glance:vertical?[184,glance.implicitHeight+44]:[380,84],
         song:vertical?[204,tall.implicitHeight+34]:[430,96],
         level:vertical?[52,236]:[280,44],
@@ -154,7 +157,7 @@ PanelWindow {
         Behavior on opacity {NumberAnimation {duration:win.look.pace*.5;easing.type:Easing.OutCubic}}
     }
     End {id:first}
-    End {id:last;finish:true}
+    End {id:last;finish:true;clock:!win.idle}
     component Word: Text {
         color:win.look.ink;font.family:win.look.family;font.pixelSize:14;font.weight:600
         textFormat:Text.PlainText;elide:Text.ElideRight
@@ -275,7 +278,7 @@ PanelWindow {
                 if(!win.open&&audio)audio.volume=Math.max(0,Math.min(1,audio.volume+(e.angleDelta.y>0?.05:-.05)))
             }
         }
-        // Only what is happening now; the clock and the rest live in the ends.
+        // What is happening now, or else the time.
         Face {
             id:rest
             name:"rest";visible:!win.vertical&&opacity>0
@@ -298,6 +301,11 @@ PanelWindow {
                 x:win.playing?parent.width-width-14:(parent.width-width)/2
                 Sign {anchors.verticalCenter:parent.verticalCenter;text:"\ue425";font.pixelSize:17;color:win.look.accent}
                 Word {text:win.shell.day.clock;font.pixelSize:14;font.features:({tnum:1});color:win.shell.day.ticking?win.look.ink:win.look.muted}
+            }
+            Row {
+                visible:win.idle;anchors.centerIn:parent;spacing:10
+                Word {visible:win.dated;text:Qt.formatDateTime(win.now,"ddd d MMM");font.weight:500;color:win.look.muted}
+                Word {text:Qt.formatDateTime(win.now,"HH:mm");font.features:({tnum:1})}
             }
             Grid {
                 visible:!win.playing&&win.power&&!win.timing
