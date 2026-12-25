@@ -49,6 +49,8 @@ Item {
             }
         }
     }
+    // Solid without blur, like the real island.
+    readonly property real cover: theme.surface==="black"||!(theme.blur>0)?1:theme.surface==="clear"?.62:.8
     component Lump: Rectangle {
         id:lump
         color:skin.look.bg
@@ -74,7 +76,7 @@ Item {
         readonly property Look look: Look {theme:stage.look.island(stage.theme)}
         // Turning to the bottom or the left also swaps the two ends.
         readonly property bool swapped:["bottom","left"].includes(stage.theme.edge)
-        visible:stage.notch;anchors.centerIn:parent
+        visible:stage.notch&&!stage.side;opacity:stage.cover;layer.enabled:stage.cover<1;anchors.centerIn:parent
         width:stage.side?parent.height:parent.width;height:stage.side?parent.width:parent.height
         // Where a width or height sits centered on the strip, across the edge.
         function middle(size,room) {
@@ -85,6 +87,27 @@ Item {
         Lump {anchors.horizontalCenter:parent.horizontalCenter;width:stage.side?108:120;height:stage.side?44:32}
         Lump {width:stage.side?first.height+28:first.width+32;height:stage.thick;x:skin.swapped?parent.width-width:0}
         Lump {width:stage.side?last.height+28:last.width+32;height:stage.thick;x:skin.swapped?0:parent.width-width}
+    }
+    // A side edge is one rail with the pages in its middle.
+    Rectangle {
+        visible:stage.notch&&stage.side
+        width:stage.thick;height:parent.height;x:stage.theme.edge==="right"?parent.width-width:0
+        color:Qt.alpha(skin.look.bg,stage.cover)
+        Rectangle {
+            visible:stage.cover<1;width:1;height:parent.height;x:stage.theme.edge==="right"?0:parent.width-1
+            color:Qt.alpha(skin.look.ink,.3)
+        }
+        Column {
+            anchors.centerIn:parent;spacing:20
+            Repeater {
+                model:(stage.theme.tabs??[]).filter(k=>k!=="media")
+                Label {
+                    required property string modelData
+                    text:({controls:"\ue429",apps:"\ue5c3",themes:"\ue40a",walls:"\ue3f4",notifications:"\ue7f4"})[modelData]??""
+                    font.family:skin.look.symbols;font.pixelSize:20;font.weight:400;color:skin.look.muted
+                }
+            }
+        }
     }
     Grid {
         id:first

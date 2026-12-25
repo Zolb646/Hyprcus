@@ -5,8 +5,9 @@ import Quickshell.Services.UPower
 import Quickshell.Wayland
 import Quickshell.Widgets
 
-// A small black island in the middle of one screen edge. It rests as a plain capsule, leans out on
-// hover and for short events, and opens into the deck on click. Two quiet ends share its edge.
+// A small island in the middle of one screen edge. It rests as a plain capsule, leans out on hover
+// and for short events, and opens into the deck. Two quiet ends share its edge. On a side edge
+// the whole edge is one rail with the pages in its middle, and everything else comes out beside it.
 PanelWindow {
     id: win
     required property var shell
@@ -33,12 +34,16 @@ PanelWindow {
     property bool flash: false
     readonly property string face: open?"deck":level?"level":peek||flash?(player?"song":"glance"):"rest"
     onOpenChanged:{peek=false;flash=false;intent.stop()}
+    // Themes without blur keep a solid island.
+    readonly property string surface: t.blur>0?t.surface??"glass":"black"
+    readonly property bool eager: t.island_open==="hover"
+    readonly property int base: vertical?46:0
     readonly property color skin: (open?deck.look:look).bg
     // The deck may already point at another page while it fades out, so its last open size is kept.
     property var deckSize: [560,320]
     Binding {target:win;property:"deckSize";value:deck.wanted;when:win.open;restoreMode:Binding.RestoreNone}
     readonly property var sizes: ({
-        rest:vertical?[44,playing?92:power?84:108]:[playing?148:power?128:120,32],
+        rest:vertical?[0,160]:[playing?148:power?128:120,32],
         glance:vertical?[184,glance.implicitHeight+44]:[380,84],
         song:vertical?[204,tall.implicitHeight+34]:[430,96],
         level:vertical?[52,236]:[280,44],
@@ -56,7 +61,12 @@ PanelWindow {
     }
     Timer {id:flashEnd;interval:3200;onTriggered:win.flash=false}
     // Passing over the island does not open it, and slipping off for a moment does not close it.
-    Timer {id:intent;interval:near.hovered?130:220;onTriggered:win.peek=near.hovered&&!win.open}
+    Timer {id:intent;interval:near.hovered||rail.onSong?130:220;onTriggered:{
+        win.peek=!win.open&&(win.vertical?win.player&&(rail.onSong||near.hovered&&win.peek):near.hovered)
+        if(win.peek&&win.eager&&!win.vertical)win.shell.show(win.playing?"media":"controls",true)
+    }}
+    // A panel that opened by itself also leaves by itself.
+    Timer {interval:350;running:win.open&&win.shell.byHover&&!near.hovered&&!rail.hovered;onTriggered:win.shell.panel=""}
     color:"transparent"
     exclusionMode:ExclusionMode.Ignore
     anchors {top:true;bottom:true;left:true;right:true}
@@ -68,6 +78,7 @@ PanelWindow {
     Region {id:whole;item:everything}
     Region {
         id:parts;item:body
+        Region {item:win.vertical?spine:null}
         Region {item:win.clear?first:null}
         Region {item:win.clear?last:null}
     }
@@ -77,10 +88,64 @@ PanelWindow {
         onWheel:e=>deck.browse(e)
     }
     // On a short edge the island needs the room of the ends, so they step aside, always as a pair.
-    readonly property bool clear: 28+(vertical?Math.max(first.height,last.height):Math.max(first.width,last.width))
-        <(vertical?height-Math.min(size[1],height-16):width-Math.min(size[0],width-16))/2
+    readonly property bool clear: vertical||28+Math.max(first.width,last.width)<(width-Math.min(size[0],width-16))/2
+    // One outline for every edge: a runs along the edge, d into the screen.
+    function outline(rimOnly) {
+        const long=vertical?height:width,b=base,w=Math.max(0,vertical?body.width:body.height)
+        const a0=vertical?body.y:body.x,a1=a0+(vertical?body.height:body.width)
+        const e=Math.min(14,w/2),r=Math.max(0,Math.min(body.round,w-e,(a1-a0)/2))
+        const at=(a,d)=>vertical?(far?width-d:d)+" "+a:a+" "+(far?height-d:d)
+        const turned=edge==="bottom"||edge==="left"
+        const arc=(n,sweep,a,d)=>"A"+n+" "+n+" 0 0 "+(sweep!==turned?1:0)+" "+at(a,d)
+        const line=(a,d)=>"L"+at(a,d)
+        if(!rimOnly)return vertical?line(long,0)+line(0,0)+"Z":"Z"
+        return (vertical?"M"+at(0,b)+line(a0-e,b):"M"+at(a0-e,b))
+            +arc(e,true,a0,b+e)+line(a0,b+w-r)+arc(r,false,a0+r,b+w)+line(a1-r,b+w)+arc(r,false,a1,b+w-r)
+            +line(a1,b+e)+arc(e,true,a1+e,b)+(vertical?line(long,b):"")
+    }
+    RectangularShadow {
+        readonly property real drop:(win.open?14:4)*(win.far?-1:1)
+        // Under glass it would show through as an uneven stain.
+        visible:win.surface==="black"&&body.width>1
+        anchors.fill:body;radius:body.round
+        offset:win.vertical?Qt.vector2d(drop,0):Qt.vector2d(0,drop)
+        blur:win.open?46:18;spread:win.open?-4:0
+        color:Qt.rgba(0,0,0,win.open?.55:.3)
+    }
+    // Hyprland reads layer rules only from its own config, which Hyprcus never edits, so the glass
+    // carries its own blur: the wallpaper drawn small, blurred once and stretched over the screen.
+    Item {
+        id:mist
+        anchors.fill:parent;visible:false
+        layer.enabled:win.surface!=="black";layer.smooth:true
+        layer.textureSize:Qt.size(480,Math.max(1,Math.round(480*height/Math.max(1,width))))
+        Image {
+            id:pane
+            // Reaches past the screen, because the blur fades out at its own border.
+            anchors.fill:parent;anchors.margins:-parent.width*.06
+            visible:false;asynchronous:true;fillMode:Image.PreserveAspectCrop
+            sourceSize.width:540
+            source:win.surface!=="black"?"file://"+Quickshell.env("HC_WALL"):""
+        }
+        MultiEffect {anchors.fill:pane;source:pane;autoPaddingEnabled:false;blurEnabled:true;blur:1;blurMax:64;saturation:.15}
+    }
+    Glass {
+        anchors.fill:parent;frost:mist
+        rim:win.outline(true);close:win.outline(false)
+        fill:win.skin;ink:win.look.ink;tint:win.look.accent;surface:win.surface
+        Behavior on fill {ColorAnimation {duration:win.look.pace}}
+    }
+    Item {id:spine;width:win.base;height:parent.height;x:win.far?parent.width-width:0;visible:win.vertical}
+    Rail {
+        id:rail
+        visible:win.vertical;shell:win.shell;look:win.look;deck:deck
+        x:spine.x;y:Math.max(first.height,(win.height-height)/2)
+        room:win.height-2*Math.max(first.height,last.height)-16
+        onOnSongChanged:intent.restart()
+        onRested:page=>{if(win.eager&&(!win.open||win.shell.byHover))win.shell.show(page,true)}
+    }
     component End: Ends {
-        shell:win.shell;look:win.look;now:win.now
+        shell:win.shell;look:win.look;now:win.now;surface:win.surface;frost:mist
         width:implicitWidth;height:implicitHeight
         x:win.vertical?(win.far?win.width-width:0):finish?win.width-width:0
         y:win.vertical?(finish?win.height-height:0):win.far?win.height-height:0
@@ -102,8 +167,7 @@ PanelWindow {
         width:Math.min(win.sizes[name][0],win.width-16);height:Math.min(win.sizes[name][1],win.height-16)
         // Pinned to the screen edge, centered along it.
         x:win.vertical?(win.far?parent.width-width:0):(parent.width-width)/2
-        // An upright page unrolls from its tab row instead of showing its middle first.
-        y:win.vertical?(name==="deck"?0:(parent.height-height)/2):win.far?parent.height-height:0
+        y:win.vertical?(parent.height-height)/2:win.far?parent.height-height:0
         opacity:shown?1:0
         scale:shown?1:.94
         transformOrigin:({top:Item.Top,bottom:Item.Bottom,left:Item.Left,right:Item.Right})[win.edge]
@@ -147,26 +211,12 @@ PanelWindow {
         HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
         TapHandler {onTapped:key.pressed()}
     }
-    RectangularShadow {
-        readonly property real drop:(win.open?14:4)*(win.far?-1:1)
-        anchors.fill:body;radius:body.round
-        offset:win.vertical?Qt.vector2d(drop,0):Qt.vector2d(0,drop)
-        blur:win.open?46:18;spread:win.open?-4:0
-        color:Qt.rgba(0,0,0,win.open?.55:.3)
-    }
-    component Corner: Ear {
-        fill:body.color;edge:win.edge
-        x:win.vertical?(win.far?win.width-width:0):after?body.x+body.width:body.x-width
-        y:win.vertical?(after?body.y+body.height:body.y-height):win.far?win.height-height:0
-    }
-    Corner {}
-    Corner {after:true}
     Rectangle {
         id:body
-        x:win.vertical?(win.far?parent.width-width:0):(parent.width-width)/2
+        x:win.vertical?(win.far?parent.width-width-win.base:win.base):(parent.width-width)/2
         y:win.vertical?(parent.height-height)/2:win.far?parent.height-height:0
-        width:Math.min(win.size[0],win.width-16);height:Math.min(win.size[1],win.height-16)
-        color:win.skin
+        width:Math.max(0,Math.min(win.size[0],win.width-16-win.base));height:Math.min(win.size[1],win.height-16)
+        color:"transparent"
         // Only the corners away from the screen edge are round.
         property real round:win.t.radius<4?4:win.open?32:win.face==="rest"?16:win.face==="level"?22:28
         topLeftRadius:win.far?round:0
@@ -177,7 +227,6 @@ PanelWindow {
         focus:true
         Keys.onEscapePressed:win.shell.panel=""
         HoverHandler {id:near;onHoveredChanged:intent.restart()}
-        Behavior on color {ColorAnimation {duration:win.look.pace}}
         // Big panels settle faster: the same spring on a longer way would swing too far.
         Behavior on width {enabled:win.look.pace>0;SpringAnimation {spring:win.vertical?4:3.6;damping:win.open?(win.vertical?.46:.42):win.vertical?.35:.3;epsilon:.25}}
         Behavior on height {enabled:win.look.pace>0;SpringAnimation {spring:win.vertical?3.6:4;damping:win.open?(win.vertical?.42:.46):win.vertical?.3:.35;epsilon:.25}}
@@ -195,17 +244,20 @@ PanelWindow {
                 anchors.fill:parent;source:win.player?.trackArtUrl??"";sourceSize.width:96
                 fillMode:Image.PreserveAspectCrop;asynchronous:true;visible:false
             }
-            MultiEffect {anchors.fill:parent;source:glow;blurEnabled:true;blurMax:64;blur:1;brightness:-.25;autoPaddingEnabled:false}
-            // Fades out toward the screen edge, where the island has to stay plain black.
+            // Fades in from the screen edge, so the light has no seam against the rail or the bezel.
             Rectangle {
-                width:win.vertical?Math.min(70,parent.width):parent.width
-                height:win.vertical?parent.height:Math.min(70,parent.height)
-                x:win.edge==="right"?parent.width-width:0;y:win.edge==="bottom"?parent.height-height:0
+                id:veil
+                anchors.fill:parent;visible:false;layer.enabled:true
                 gradient:Gradient {
                     orientation:win.vertical?Gradient.Horizontal:Gradient.Vertical
-                    GradientStop {position:0;color:Qt.alpha(body.color,win.far?0:1)}
-                    GradientStop {position:1;color:Qt.alpha(body.color,win.far?1:0)}
+                    GradientStop {position:win.far?1:0;color:"transparent"}
+                    GradientStop {position:win.far?.55:.45;color:"white"}
                 }
+            }
+            MultiEffect {
+                anchors.fill:parent;source:glow;autoPaddingEnabled:false
+                blurEnabled:true;blurMax:64;blur:1;brightness:-.25
+                maskEnabled:true;maskSource:veil;maskThresholdMin:.5;maskSpreadAtMin:1
             }
         }
         MouseArea {
@@ -225,7 +277,7 @@ PanelWindow {
         // Only what is happening now; the clock and the rest live in the ends.
         Face {
             id:rest
-            name:"rest"
+            name:"rest";visible:!win.vertical&&opacity>0
             Cover {
                 side:22;visible:win.playing
                 x:win.vertical?(rest.width-width)/2:9;y:win.vertical?12:(rest.height-height)/2

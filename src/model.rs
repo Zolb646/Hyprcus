@@ -94,7 +94,7 @@ pub fn validate(t: &V) -> Result<()> {
                 })),
         "Invalid curve"
     );
-    for k in ["modules", "quick", "pins"] {
+    for k in ["modules", "quick", "pins", "tabs"] {
         let a = t[k].as_array().context("Invalid group")?;
         let mut seen = vec![];
         let groups = if k == "modules" {

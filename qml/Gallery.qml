@@ -78,7 +78,7 @@ FloatingWindow {
     function slug(text) {return text.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^[^a-z]+|-+$/g,"").slice(0,48).replace(/-+$/,"")}
     function title(k) {
         return ({gap:"Gaps",rounding:"Corners",border:"Border",blur:"Blur",speed:"Speed",outer:"Screen edge",shadow:"Shadow",active:"Focused opacity",inactive:"Other opacity",angle:"Border angle",alpha:"Panel opacity",margin:"Bar margin",height:"Bar height",radius:"Panel corners",workspace_count:"Workspaces",island_size:"Island size",
-            edge:"Bar position",dock:"Dock",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
+            edge:"Bar position",surface:"Surface",island_open:"Opens on",island_clock:"Clock",dock:"Dock",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
             font:"Font",icons:"Icon theme",cursor:"Cursor theme",modules:"Bar modules",pins:"Dock pins",quick:"Quick controls",curve:"Animation curve",components:"App overrides"})[k]??k
     }
 
@@ -447,6 +447,60 @@ FloatingWindow {
                             options:[["top","Top"],["bottom","Bottom"],["left","Left"],["right","Right"]]
                             value:win.shown.edge
                             onPicked:option=>win.setField("edge",option)
+                        }
+                    }
+                    // What the island is made of and how it behaves.
+                    Grid {
+                        id:traits
+                        visible:win.notch
+                        width:parent.width;columns:win.slim?3:1;columnSpacing:12;rowSpacing:8
+                        Repeater {
+                            model:[["surface",[["glass","Glass"],["clear","Clear"],["black","Black"]]],["island_open",[["click","Click"],["hover","Hover"]]],["island_clock",[["time","Time"],["date","Date and time"]]]]
+                            Column {
+                                id:trait
+                                required property var modelData
+                                width:(traits.width-(traits.columns-1)*12)/traits.columns;spacing:4
+                                Copy {text:win.title(trait.modelData[0]);color:win.look.muted;font.pixelSize:13}
+                                Choice {
+                                    width:parent.width;options:trait.modelData[1]
+                                    value:win.shown[trait.modelData[0]]
+                                    onPicked:option=>win.setField(trait.modelData[0],option)
+                                }
+                            }
+                        }
+                    }
+                    Column {
+                        visible:win.notch;width:parent.width;spacing:4
+                        Copy {text:"Island pages";color:win.look.muted;font.pixelSize:13}
+                        Flow {
+                            width:parent.width;spacing:6
+                            Repeater {
+                                model:[["controls","Controls"],["media","Music"],["apps","Apps"],["themes","Themes"],["walls","Wallpapers"],["notifications","Notifications"]]
+                                Rectangle {
+                                    id:chip
+                                    required property var modelData
+                                    readonly property var held:win.shown.tabs??[]
+                                    readonly property bool on:held.includes(modelData[0])
+                                    width:caption.implicitWidth+24;height:30;radius:Math.min(15,win.look.round)
+                                    color:on?win.look.accent:"transparent";border.width:on?0:1;border.color:win.look.line
+                                    Accessible.role:Accessible.CheckBox
+                                    Accessible.name:modelData[1]
+                                    Copy {
+                                        id:caption
+                                        anchors.centerIn:parent;text:chip.modelData[1];font.pixelSize:13
+                                        color:chip.on?win.look.onAccent:win.look.ink
+                                    }
+                                    HoverHandler {cursorShape:Qt.PointingHandCursor}
+                                    // The last page stays. A page switched back on goes to the end.
+                                    TapHandler {
+                                        onTapped:{
+                                            const key=chip.modelData[0]
+                                            const next=chip.on?chip.held.filter(k=>k!==key):[...chip.held,key]
+                                            if(next.length)win.setField("tabs",next)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     Grid {

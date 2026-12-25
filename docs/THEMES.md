@@ -43,3 +43,14 @@ See [the schema and defaults](../src/schema.json) for exact ranges. Unknown fiel
 | color_mode | original, automatic, custom | original |
 
 These fields are optional for v1 packages. The native shell owns one island per session. Keep this surface separate from a theme's persistent bar and avoid adding a second media button. The idle state is hidden. With shell set to notch, the notch replaces the bar, popups and island, so margin, height, modules, quick, indicator and the island fields have no effect. Edge still chooses the side of the screen the notch grows from: top, bottom, left or right. Themes without edge use the top.
+
+The notch reads four more optional fields:
+
+| Field | Values | Default |
+| --- | --- | --- |
+| surface | glass, clear, black | glass |
+| island_open | click, hover | click |
+| island_clock | time, date | time |
+| tabs | ordered list of controls, media, apps, themes, walls, notifications | all of them |
+
+Glass and clear show the blurred wallpaper through the island. With blur at 0 the island stays black. On the left and right edges the whole edge becomes one rail with the pages in its middle.

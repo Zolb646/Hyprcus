@@ -57,7 +57,7 @@ Rectangle {
                 anchors.bottom:parent.bottom;width:parent.width;height:56
                 gradient:Gradient {
                     GradientStop {position:0;color:Qt.alpha(inbox.look.bg,0)}
-                    GradientStop {position:1;color:inbox.look.bg}
+                    GradientStop {position:1;color:Qt.alpha(inbox.look.bg,inbox.shell.t.surface==="black"?1:.6)}
                 }
             }
             model:inbox.notices
@@ -69,7 +69,7 @@ Rectangle {
             delegate:Rectangle {
                 required property var modelData
                 width:ListView.view.width;height:body.implicitHeight+30
-                radius:Math.min(13,inbox.look.round);color:inbox.look.raised
+                radius:Math.min(13,inbox.look.round);color:inbox.embedded?Qt.alpha(inbox.look.ink,.09):inbox.look.raised
                 ColumnLayout {
                     id:body;x:15;y:15;width:parent.width-30
                     Note {text:modelData["app-name"]?.data??"";color:inbox.look.accent;font.pixelSize:12}

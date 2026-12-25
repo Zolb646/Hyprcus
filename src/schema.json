@@ -5,6 +5,17 @@
     "island_size": 100,
     "island_motion": "spring",
     "island_content": "all",
+    "surface": "glass",
+    "island_open": "click",
+    "island_clock": "time",
+    "tabs": [
+      "controls",
+      "media",
+      "apps",
+      "themes",
+      "walls",
+      "notifications"
+    ],
     "color_mode": "original",
     "quick": [
       "volume",
@@ -90,6 +101,9 @@
     "island": ["top","left","right","bottom","off"],
     "island_motion": ["spring","smooth","off"],
     "island_content": ["all","media","levels"],
+    "surface": ["glass","clear","black"],
+    "island_open": ["click","hover"],
+    "island_clock": ["time","date"],
     "color_mode": ["original","automatic","custom"],
     "edge": [
       "top",
@@ -230,6 +244,7 @@
     ]
   },
   "parts": {
+    "tabs": ["controls","media","apps","themes","walls","notifications"],
     "quick": [
       "volume",
       "brightness",

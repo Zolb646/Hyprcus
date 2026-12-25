@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Services.UPower
@@ -14,9 +13,11 @@ Item {
     required property var look
     required property date now
     property bool finish: false
+    property string surface: "black"
+    property Item frost: null
     readonly property bool vertical: shell.vertical
     readonly property bool far: ["bottom","right"].includes(shell.edge)
-    readonly property int depth: vertical?44:32
+    readonly property int depth: vertical?46:32
     readonly property int pad: 14
     readonly property real span: Math.ceil((vertical?content.item?.implicitHeight:content.item?.implicitWidth)??0)
     // The length along the edge glides when the title changes; the first layout does not.
@@ -40,12 +41,16 @@ Item {
         }
         const turned=finish!==far!==vertical
         const arc=(n,sweep,a,b)=>"A"+n+" "+n+" 0 0 "+(sweep!==turned?1:0)+" "+at(a,b)
-        return "M"+at(0,0)+"L"+at(l+e,0)+arc(e,false,l,e)+"L"+at(l,d-r)+arc(r,true,l-r,d)
-            +"L"+at(e,d)+arc(e,false,0,d+e)+"Z"
+        return "M"+at(l+e,0)+arc(e,false,l,e)+"L"+at(l,d-r)+arc(r,true,l-r,d)
+            +"L"+at(e,d)+arc(e,false,0,d+e)
     }
-    Shape {
-        anchors.fill:parent;preferredRendererType:Shape.CurveRenderer
-        ShapePath {strokeWidth:-1;fillColor:ends.look.bg;PathSvg {path:ends.outline()}}
+    // A side edge already has the rail behind it.
+    Glass {
+        anchors.fill:parent;visible:!ends.vertical
+        rim:ends.outline()
+        close:"L"+(ends.finish?ends.reach:0)+" "+(ends.far?ends.depth:0)+"Z"
+        fill:ends.look.bg;ink:ends.look.ink;tint:ends.look.accent;surface:ends.surface
+        frost:ends.frost;origin:Qt.point(ends.x,ends.y)
     }
     FontMetrics {id:metrics;font.family:ends.look.family;font.pixelSize:13;font.weight:600}
     // Every digit gets the room of the widest one, because not every font has tabular figures.
@@ -252,6 +257,13 @@ Item {
                     }
                     Rectangle {x:24;y:4;width:2;height:4;radius:1;color:Qt.alpha(ends.look.ink,.5)}
                 }
+            }
+            Word {
+                visible:ends.shell.t.island_clock==="date"
+                text:Qt.formatDateTime(ends.now,ends.vertical?"ddd\nd":"ddd d MMM")
+                height:ends.vertical?implicitHeight:ends.depth;width:ends.vertical?ends.depth:implicitWidth
+                horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                font.weight:500;font.pixelSize:ends.vertical?11:13;color:ends.look.muted
             }
             Cell {
                 id:time

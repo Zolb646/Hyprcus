@@ -202,6 +202,8 @@ pub fn switch(
             "Inbox.qml",
             "Look.qml",
             "Notch.qml",
+            "Glass.qml",
+            "Rail.qml",
             "Controls.qml",
             "Player.qml",
             "Radios.qml",

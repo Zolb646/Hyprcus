@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell.Widgets
 
-// Pictures side by side like a strip of film. The selected one opens up, the rest stay slices.
+// Pictures in a strip of film. The selected one opens up, the rest stay slices.
+// On a side edge the strip runs down instead of across.
 Item {
     id: strip
     required property var view
@@ -11,18 +12,22 @@ Item {
     property int index: 0
     readonly property var look: view.look
     readonly property int count: view.results.length
-    readonly property int slice: 76
-    readonly property int wide: 352
+    readonly property bool upright: view.shell.vertical
+    // Sizes along the strip, and across it.
+    readonly property int slice: upright?44:76
+    readonly property int wide: upright?158:352
     readonly property int gap: 8
-    readonly property int tall: 198
+    readonly property int tall: upright?280:198
+    readonly property int captions: upright?104+(view.walls?76:0):66+(view.walls?38:0)
+    readonly property real length: upright?film.height:film.width
     // At the bottom edge the pictures move down, so they stay where the pointer rests.
     readonly property bool low: view.shell.edge==="bottom"
-    readonly property real words: low?12:film.y+film.height+8
+    readonly property real words: low&&!upright?12:film.y+film.height+8
     readonly property real total: count ? wide+(count-1)*(slice+gap) : wide
-    readonly property real origin: total<=film.width ? (film.width-total)/2
-        : Math.max(film.width-total,Math.min(0,film.width/2-wide/2-index*(slice+gap)))
-    readonly property real wantedWidth: Math.max(640,Math.min(920,wide+(view.items.length-1)*(slice+gap)+40))
-    readonly property real wantedHeight: 20+tall+66+(view.walls?38:0)
+    readonly property real origin: total<=length ? (length-total)/2
+        : Math.max(length-total,Math.min(0,length/2-wide/2-index*(slice+gap)))
+    readonly property real wantedWidth: upright?320:Math.max(640,Math.min(920,wide+(view.items.length-1)*(slice+gap)+40))
+    readonly property real wantedHeight: upright?Math.min(Screen.height-80,20+wide+(Math.max(3,Math.min(8,view.items.length))-1)*(slice+gap)+captions):20+tall+captions
     // Where the pointer rested when the strip opened or was last browsed. While it stays there a click
     // means the selected picture, even when a slice has slid under it, as on the side edges.
     property var rest: null
@@ -57,7 +62,7 @@ Item {
     }
     Item {
         id: film
-        x:20;y:strip.low?parent.height-20-height:20;width:parent.width-40;height:strip.tall;clip:true
+        x:20;y:strip.low?parent.height-20-height:20;width:parent.width-40;height:strip.upright?Math.max(strip.wide,parent.height-20-strip.captions):strip.tall;clip:true
         Repeater {
             model:strip.view.results
             ClippingRectangle {
@@ -66,19 +71,23 @@ Item {
                 required property int index
                 readonly property int away: index-strip.index
                 readonly property bool near: Math.abs(away)<8
-                x:strip.origin+index*(strip.slice+strip.gap)+(away>0?strip.wide-strip.slice:0)
-                width:away?strip.slice:strip.wide;height:strip.tall
+                readonly property real start: strip.origin+index*(strip.slice+strip.gap)+(away>0?strip.wide-strip.slice:0)
+                readonly property real extent: away?strip.slice:strip.wide
+                x:strip.upright?0:start;y:strip.upright?start:0
+                width:strip.upright?film.width:extent;height:strip.upright?extent:strip.tall
                 radius:Math.min(18,Math.max(4,strip.look.round))
                 color:strip.look.raised
                 visible:near
                 Behavior on x {NumberAnimation {duration:strip.look.pace;easing.type:Easing.OutCubic}}
-                Behavior on width {NumberAnimation {duration:strip.look.pace;easing.type:Easing.OutCubic}}
+                Behavior on y {NumberAnimation {duration:strip.look.pace;easing.type:Easing.OutCubic}}
+                Behavior on width {enabled:!strip.upright;NumberAnimation {duration:strip.look.pace;easing.type:Easing.OutCubic}}
+                Behavior on height {enabled:strip.upright;NumberAnimation {duration:strip.look.pace;easing.type:Easing.OutCubic}}
                 Photo {
                     // A picture passed before it could load is dropped; a loaded one stays.
                     readonly property bool near:frame.near
                     onNearChanged:if(near)file=frame.modelData.image;else if(status!==Image.Ready)file=""
                     // Fixed width, so a slice uncovers its picture instead of rescaling it.
-                    width:strip.wide;height:parent.height;anchors.horizontalCenter:parent.horizontalCenter
+                    width:strip.upright?parent.width:strip.wide;height:strip.upright?strip.wide:parent.height;anchors.centerIn:parent
                     bin:strip.view.shell.bin;sourceSize.width:720
                     opacity:status===Image.Ready?1:0
                     Behavior on opacity {NumberAnimation {duration:strip.look.pace*.5}}
@@ -107,11 +116,12 @@ Item {
         HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
         MouseArea {anchors.fill:parent;onClicked:link.picked()}
     }
-    RowLayout {
-        x:24;y:strip.words;width:parent.width-48;height:44;spacing:20
+    GridLayout {
+        x:24;y:strip.words;width:parent.width-48;height:strip.upright?88:44
+        columns:strip.upright?1:3;columnSpacing:20;rowSpacing:0
         Text {
             text:strip.view.error||(strip.view.busy?"Applying…":strip.view.selection?.name??"")
-            textFormat:Text.PlainText;elide:Text.ElideRight;Layout.maximumWidth:parent.width*.5
+            textFormat:Text.PlainText;elide:Text.ElideRight;Layout.maximumWidth:parent.width*(strip.upright?1:.5)
             color:strip.look.ink;font.family:strip.look.family;font.pixelSize:strip.view.error?13:20;font.weight:600
         }
         TextField {
@@ -131,17 +141,20 @@ Item {
                 e.accepted=true
             }
         }
-        Link {text:"Customize";onPicked:strip.view.customize()}
-        Link {visible:!strip.view.walls;text:"Chrome";onPicked:strip.view.chrome()}
+        Row {
+            spacing:20
+            Link {text:"Customize";onPicked:strip.view.customize()}
+            Link {visible:!strip.view.walls;text:"Chrome";onPicked:strip.view.chrome()}
+        }
     }
-    Row {
+    Flow {
         id:colors
         readonly property var modes: [["automatic","From wallpaper"],["original","From theme"],["custom","Keep current"]]
         function step(n) {
             const at=modes.findIndex(m=>m[0]===strip.view.mode)
             strip.view.mode=modes[(at+n+modes.length)%modes.length][0]
         }
-        visible:strip.view.walls;x:24;y:strip.words+48;spacing:20
+        visible:strip.view.walls;x:24;y:strip.words+(strip.upright?94:48);width:parent.width-48;spacing:strip.upright?8:20
         Text {text:"Colors";color:strip.look.ink;font.family:strip.look.family;font.pixelSize:13;font.weight:500}
         Repeater {
             model:colors.modes
