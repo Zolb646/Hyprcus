@@ -1,2 +1,0 @@
-#!/bin/bash
-curl -fsS --max-time 6 'https://api.open-meteo.com/v1/forecast?latitude=47.92&longitude=106.92&current=temperature_2m' | jq -er '.current.temperature_2m | round | tostring + "°C"' || echo '—'

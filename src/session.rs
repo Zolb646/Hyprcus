@@ -183,7 +183,7 @@ pub fn switch(
     }
     check()?;
     if data().join("active").exists() {
-        bail!("Reset the legacy GTK session before switching")
+        bail!("Run ./hytheme-gtk reset from the v0.1.1 checkout before switching")
     }
     if let Some((k, t)) = new {
         let fragment = model::fragment(&t)?;
