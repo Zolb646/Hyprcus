@@ -79,7 +79,7 @@ FloatingWindow {
     function slug(text) {return text.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^[^a-z]+|-+$/g,"").slice(0,48).replace(/-+$/,"")}
     function title(k) {
         return ({gap:"Gaps",rounding:"Corners",border:"Border",blur:"Blur",speed:"Speed",outer:"Screen edge",shadow:"Shadow",active:"Focused opacity",inactive:"Other opacity",angle:"Border angle",alpha:"Panel opacity",margin:"Bar margin",height:"Bar height",radius:"Panel corners",workspace_count:"Workspaces",island_size:"Island size",
-            edge:"Bar position",surface:"Surface",island_open:"Opens on",island_clock:"Clock",dock:"Dock",dock_mode:"Dock behavior",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
+            edge:"Bar position",surface:"Surface",island_open:"Opens on",island_clock:"Clock",dock:"Dock",dock_mode:"Dock behavior",dock_size:"Dock size",dock_zoom:"Dock magnification",dock_dots:"Open app dots",dock_bounce:"Launch animation",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
             font:"Font",icons:"Icon theme",cursor:"Cursor theme",modules:"Bar modules",pins:"Dock pins",quick:"Quick controls",curve:"Animation curve",components:"App overrides"})[k]??k
     }
 
@@ -530,14 +530,14 @@ FloatingWindow {
                     Column {
                         visible:win.more;width:parent.width;spacing:8
                         Repeater {
-                            model:win.more?["outer","shadow","active","inactive","angle","radius","alpha","workspace_count",...(win.notch?[]:["height","margin","island_size"])]:[]
+                            model:win.more?["outer","shadow","active","inactive","angle","radius","alpha","workspace_count",...(win.shown.dock==="off"?[]:["dock_size","dock_zoom"]),...(win.notch?[]:["height","margin","island_size"])]:[]
                             Range {required property string modelData;field:modelData;width:body.width}
                         }
                         Repeater {
-                            model:win.more?["layout","motion","dock","dock_mode","desktop",...(win.notch?[]:["edge","indicator","island","island_motion","island_content"])]:[]
+                            model:win.more?["layout","motion","dock","dock_mode","dock_dots","dock_bounce","desktop",...(win.notch?[]:["edge","indicator","island","island_motion","island_content"])]:[]
                             Column {
                                 id:group
-                                visible:modelData!=="dock_mode"||win.shown.dock!=="off"
+                                visible:!modelData.startsWith("dock_")||win.shown.dock!=="off"
                                 required property string modelData
                                 width:body.width;topPadding:8
                                 Copy {text:win.title(group.modelData);color:win.look.muted;font.pixelSize:13}

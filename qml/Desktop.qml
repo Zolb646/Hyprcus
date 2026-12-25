@@ -333,22 +333,24 @@ ShellRoot {
         id:shelf
         readonly property string side: root.t.dock
         readonly property bool hides: root.t.dock_mode==="hide"
-        readonly property bool out: !hides||near.hovered||linger.running
+        readonly property bool out: !hides||near.hovered||linger.running||dock.busy||dock.held
         // Zero still keeps clear of a bar on the same edge, but moves no windows.
         exclusiveZone:root.t.dock_mode==="reserve"?(side==="bottom"?deep:wide):0
-        // The dock and its gap to the edge. The rest of the window only shows names and lets clicks through.
+        // The dock and its gap to the edge. The rest of the window shows names, a menu and growing icons, and lets clicks through.
         readonly property int wide: dock.width+(side==="bottom"?0:10)
         readonly property int deep: dock.height+(side==="bottom"?10:0)
-        readonly property int left: side==="bottom"?70:side==="right"?dock.room:0
-        readonly property int top: side==="bottom"?dock.room:0
-        implicitWidth:wide+(side==="bottom"?140:dock.room);implicitHeight:deep+top
-        // While hidden only a thin strip at the edge takes the pointer.
-        mask:Region {
-            x:!shelf.out&&shelf.side==="right"?shelf.width-4:shelf.left
-            y:!shelf.out&&shelf.side==="bottom"?shelf.height-4:shelf.top
-            width:!shelf.out&&shelf.side!=="bottom"?4:shelf.wide
-            height:!shelf.out&&shelf.side==="bottom"?4:shelf.deep
+        readonly property int left: side==="bottom"?dock.spare:side==="right"?dock.room:0
+        readonly property int top: side==="bottom"?dock.room:dock.spare
+        implicitWidth:wide+(side==="bottom"?2*dock.spare:dock.room);implicitHeight:deep+(side==="bottom"?top:2*dock.spare)
+        // While hidden only a thin strip at the edge takes the pointer. An open menu takes the whole window.
+        readonly property rect live: {
+            const r=dock.reach
+            if(dock.busy)return Qt.rect(0,0,width,height)
+            if(!out)return side==="bottom"?Qt.rect(left,height-4,wide,4):Qt.rect(side==="right"?width-4:0,top,4,deep)
+            if(side==="bottom")return Qt.rect(left+r.x,top+r.y,r.width,height-top-r.y)
+            return side==="left"?Qt.rect(0,top+r.y,dock.rest+r.width,r.height):Qt.rect(left+r.x,top+r.y,width-left-r.x,r.height)
         }
+        mask:Region {x:shelf.live.x;y:shelf.live.y;width:shelf.live.width;height:shelf.live.height}
         Timer {id:linger;interval:350}
         Item {
             anchors.fill:parent
@@ -365,6 +367,10 @@ ShellRoot {
                 pins:root.modules(root.t.pins)
                 vertical:root.t.dock!=="bottom"
                 look:root.look
+                size:root.t.dock_size;zoom:root.t.dock_zoom/100
+                dots:root.t.dock_dots==="on";bounce:root.t.dock_bounce==="on"
+                hot:near.hovered
+                at:shelf.side==="bottom"?near.point.position.x-x:near.point.position.y-y
                 animate:root.t.speed>0
                 onLaunch:key=>root.action(key)
             }

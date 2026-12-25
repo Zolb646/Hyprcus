@@ -87,6 +87,10 @@
     "motion": "slide",
     "dock": "off",
     "dock_mode": "hide",
+    "dock_size": 38,
+    "dock_zoom": 115,
+    "dock_dots": "on",
+    "dock_bounce": "on",
     "desktop": "none",
     "indicator": "dots",
     "panel": "left",
@@ -106,6 +110,8 @@
     "surface": ["glass","clear","black"],
     "island_open": ["click","hover"],
     "island_clock": ["time","date"],
+    "dock_dots": ["on","off"],
+    "dock_bounce": ["on","off"],
     "color_mode": ["original","automatic","custom"],
     "edge": [
       "top",
@@ -193,6 +199,8 @@
   },
   "ranges": {
     "island_size": [75,125],
+    "dock_size": [28,64],
+    "dock_zoom": [100,200],
     "active": [
       0.5,
       1

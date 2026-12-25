@@ -61,6 +61,10 @@ fn bad_input() {
         "font=\n",
         "palette=[]",
         "speed=NaN",
+        "dock_size=10",
+        "dock_zoom=250",
+        "dock_zoom=1.5",
+        "dock_dots=maybe",
     ] {
         cli(
             p,

@@ -28,7 +28,7 @@ Lyrics are off until you turn them on from the button on the music page. Hyprcus
 
 ## Applications
 
-Run `hytheme apps` with a native theme active or click the dock grid. Type a name, navigate with arrows and press Enter. Escape or an outside click dismisses the launcher. The theme's launcher setting selects grid or list mode. The dock uses the configured pins and shows up to five additional running application icons for window activation.
+Run `hytheme apps` with a native theme active or click the dock grid. Type a name, navigate with arrows and press Enter. Escape or an outside click dismisses the launcher. The theme's launcher setting selects grid or list mode. The dock shows the configured pins, the apps you keep and up to five other open apps. Click an icon to open the app or bring it forward, and click again to go through its windows. Right-click an app to keep it in the dock, remove it, open a new window or close it. Drag a kept icon to reorder. Your choices are saved in `~/.local/share/hytheme/dock.json` and stay the same in every theme.
 
 ## Switching themes
 

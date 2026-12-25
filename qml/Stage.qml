@@ -191,7 +191,7 @@ Item {
                 Text {
                     required property string modelData
                     text:({apps:"\ue5c3",terminal:"\ueb8e",files:"\ue2c7",media:"\ue405",settings:"\ue8b8",appearance:"\ue40a"})[modelData]??"\ue5c3"
-                    font.family:stage.look.symbols;font.pixelSize:24;color:stage.look.ink
+                    font.family:stage.look.symbols;font.pixelSize:Math.round(24*stage.theme.dock_size/38);color:stage.look.ink
                 }
             }
         }
