@@ -370,6 +370,7 @@ ShellRoot {
                 size:root.t.dock_size;zoom:root.t.dock_zoom/100
                 dots:root.t.dock_dots==="on";bounce:root.t.dock_bounce==="on"
                 hot:near.hovered
+                over:shelf.side==="bottom"?near.point.position.y-y>=-grow:shelf.side==="left"?near.point.position.x-x<=width+grow:near.point.position.x-x>=-grow
                 at:shelf.side==="bottom"?near.point.position.x-x:near.point.position.y-y
                 animate:root.t.speed>0
                 onLaunch:key=>root.action(key)

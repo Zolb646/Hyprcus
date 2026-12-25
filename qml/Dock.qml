@@ -19,6 +19,8 @@ Item {
     // Set by the window: whether the pointer is on the dock and where along it.
     property bool hot: false
     property real at: 0
+    // False while the pointer is in the window but off the dock, as it is after a click that closed the menu.
+    property bool over: true
     signal launch(string key)
 
     readonly property int pad: 8
@@ -48,7 +50,7 @@ Item {
     property int drag: -1
     property real pull: 0
     property real last: 0
-    property real swell: hot&&!busy&&zoom>1?1:0
+    property real swell: hot&&over&&!busy&&zoom>1?1:0
     Behavior on swell {NumberAnimation {duration:tray.animate?140:0;easing.type:Easing.OutCubic}}
     onAtChanged:if(hot)last=at-pad
     onHotChanged:{if(hot)last=at-pad;else menu=""}
