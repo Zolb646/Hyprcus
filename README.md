@@ -13,7 +13,7 @@ Your Hyprland config is never edited, and `hytheme reset` brings your old look b
 
 ## Themes
 
-Seven themes come with it, each with its own island, colors and terminal palette. Artwork sources are in [themes/SOURCES.md](themes/SOURCES.md).
+Seven themes come with it, each with its own island, colors and terminal palette. Here are six of them. Artwork sources are in [themes/SOURCES.md](themes/SOURCES.md).
 
 | ![Great Wave](previews/themes/great-wave.jpg) | ![Cosmic Cliffs](previews/themes/cosmic-cliffs.jpg) | ![Almond Blossom](previews/themes/almond-blossom.jpg) |
 | :---: | :---: | :---: |
@@ -65,6 +65,6 @@ The [usage guide](docs/USAGE.md) covers keybindings, wallpapers, Chrome, schedul
 
 ## Make a theme
 
-A theme is a `theme.json` and an image, no code needed. Seven are included, and their [wallpaper sources](themes/SOURCES.md) are listed. See the [theme format](docs/THEMES.md) and [contributing](CONTRIBUTING.md).
+A theme is a `theme.json` and an image, no code needed. See the [theme format](docs/THEMES.md) and [contributing](CONTRIBUTING.md).
 
 [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) · [MIT license](LICENSE)
