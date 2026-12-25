@@ -65,6 +65,7 @@ fn bad_input() {
         "dock_zoom=250",
         "dock_zoom=1.5",
         "dock_dots=maybe",
+        "island_announce=maybe",
     ] {
         cli(
             p,

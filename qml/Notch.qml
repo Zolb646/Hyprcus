@@ -55,12 +55,12 @@ PanelWindow {
     })
     readonly property var size: sizes[face]
     function open_() {deck.open()}
-    // A new song leans out for a moment. The first one after startup does not.
+    // With island_announce on, a new song leans out for a moment. The first one after startup does not.
     property string heard
     readonly property string song: playing?shell.title:""
     onSongChanged:{
         if(!song||song===heard)return
-        if(heard&&!open){flash=true;flashEnd.restart()}
+        if(heard&&!open&&t.island_announce==="on"){flash=true;flashEnd.restart()}
         heard=song
     }
     Timer {id:flashEnd;interval:3200;onTriggered:win.flash=false}

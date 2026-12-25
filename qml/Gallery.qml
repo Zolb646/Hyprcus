@@ -79,7 +79,7 @@ FloatingWindow {
     function slug(text) {return text.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^[^a-z]+|-+$/g,"").slice(0,48).replace(/-+$/,"")}
     function title(k) {
         return ({gap:"Gaps",rounding:"Corners",border:"Border",blur:"Blur",speed:"Speed",outer:"Screen edge",shadow:"Shadow",active:"Focused opacity",inactive:"Other opacity",angle:"Border angle",alpha:"Panel opacity",margin:"Bar margin",height:"Bar height",radius:"Panel corners",workspace_count:"Workspaces",island_size:"Island size",
-            edge:"Bar position",surface:"Surface",island_open:"Opens on",island_clock:"Clock",dock:"Dock",dock_mode:"Dock behavior",dock_size:"Dock size",dock_zoom:"Dock magnification",dock_dots:"Open app dots",dock_bounce:"Launch animation",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
+            edge:"Bar position",surface:"Surface",island_open:"Opens on",island_clock:"Clock",island_announce:"New song",dock:"Dock",dock_mode:"Dock behavior",dock_size:"Dock size",dock_zoom:"Dock magnification",dock_dots:"Open app dots",dock_bounce:"Launch animation",layout:"Tiling",motion:"Animation",indicator:"Workspace marks",desktop:"Desktop widget",island:"Island",island_motion:"Island motion",island_content:"Island content",
             font:"Font",icons:"Icon theme",cursor:"Cursor theme",modules:"Bar modules",pins:"Dock pins",quick:"Quick controls",curve:"Animation curve",components:"App overrides"})[k]??k
     }
 
@@ -463,7 +463,7 @@ FloatingWindow {
                         visible:win.notch
                         width:parent.width;columns:win.slim?3:1;columnSpacing:12;rowSpacing:8
                         Repeater {
-                            model:[["surface",[["glass","Glass"],["clear","Clear"],["black","Black"]]],["island_open",[["click","Click"],["hover","Hover"]]],["island_clock",[["time","Time"],["date","Date and time"]]]]
+                            model:[["surface",[["glass","Glass"],["clear","Clear"],["black","Black"]]],["island_open",[["click","Click"],["hover","Hover"]]],["island_clock",[["time","Time"],["date","Date and time"]]],["island_announce",[["off","Stay small"],["on","Show title"]]]]
                             Column {
                                 id:trait
                                 required property var modelData

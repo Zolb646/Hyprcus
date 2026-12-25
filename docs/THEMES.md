@@ -51,6 +51,7 @@ The notch reads four more optional fields:
 | surface | glass, clear, black | glass |
 | island_open | click, hover | click |
 | island_clock | time, date | time |
+| island_announce | on, off | off |
 | tabs | ordered list of controls, media, today, apps, themes, walls, notifications | all of them |
 
 Glass and clear show the blurred wallpaper through the island. With blur at 0 the island stays black. On the left and right edges the whole edge becomes one rail with the pages in its middle.

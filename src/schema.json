@@ -8,6 +8,7 @@
     "surface": "glass",
     "island_open": "click",
     "island_clock": "time",
+    "island_announce": "off",
     "tabs": [
       "controls",
       "media",
@@ -110,6 +111,7 @@
     "surface": ["glass","clear","black"],
     "island_open": ["click","hover"],
     "island_clock": ["time","date"],
+    "island_announce": ["on","off"],
     "dock_dots": ["on","off"],
     "dock_bounce": ["on","off"],
     "color_mode": ["original","automatic","custom"],
