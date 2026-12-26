@@ -363,6 +363,15 @@ fn main() -> Result<()> {
                 session::verify(&file)?;
                 println!("{k} OK")
             }
+            // A sandbox has its own config, so the hint only fits the real session.
+            if matches!(cmd, Doctor)
+                && data() == home().join(".local/share/hytheme")
+                && !session::starts_at_login(&session::hypr_dir())
+            {
+                println!(
+                    "Not started at login. Add this line to your Hyprland config:\n  exec-once = ~/.local/bin/hytheme resume"
+                )
+            }
         }
         Duplicate { theme, new } => save_as(new, model::load(theme)?)?,
         Export { theme, out } => model::save(

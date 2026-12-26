@@ -33,3 +33,4 @@ DESKTOP
 chmod 644 "$tmp"
 if ! cmp -s "$tmp" "$entry"; then ln -T "$tmp" "$entry"; fi
 printf 'Installed %s and %s\n' "$bin/hytheme" "$entry"
+printf 'To bring your theme back at every login, add this line to your Hyprland config:\n  exec-once = %s resume\n' "$bin/hytheme"

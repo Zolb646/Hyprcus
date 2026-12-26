@@ -41,6 +41,12 @@ hytheme doctor     # checks what is missing
 hytheme sandbox    # try it in a nested window first
 ```
 
+To bring your theme back after every login, add this line to `~/.config/hypr/hyprland.conf`:
+
+```ini
+exec-once = ~/.local/bin/hytheme resume
+```
+
 Keep the checkout, the installed command runs from it. Hyprcus is experimental and tested on Ubuntu with Hyprland 0.53.3. Arch and Fedora are untested, so [reports](https://github.com/Zolb646/Hyprcus/issues) are welcome.
 
 ## Use

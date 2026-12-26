@@ -58,6 +58,17 @@ chmod +x "$fake/.local/bin/qs"
 if HOME="$fake" "$bin" apply "$b"; then exit 1; fi
 grep -q 'int: 31' <<<"$(hyprctl getoption decoration:rounding)"
 [[ $($bin current) == "$a" ]]
+# A new login has no shell and the on-disk config. Resume restores the last theme.
+dir=$(jq -r '.stack[-1]' "$HYTHEME_HOME/session.json")
+kill "$(cat "$dir/pid")"
+hyprctl reload
+sleep 1.2
+if grep -q 'hyprcus-.*-bar, pid: [0-9]' <<<"$(hyprctl layers)"; then exit 1; fi
+[[ $(hyprctl getoption decoration:rounding) == "$baseline" ]]
+$bin resume
+grep -q 'int: 31' <<<"$(hyprctl getoption decoration:rounding)"
+grep -q 'hyprcus-.*-bar, pid: [0-9]' <<<"$(hyprctl layers)"
+[[ $($bin current) == "$a" ]]
 $bin rollback
 [[ $($bin current) == "$b" ]]
 $bin reset

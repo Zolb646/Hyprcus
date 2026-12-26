@@ -33,6 +33,28 @@ pub fn ipc(request: &str) -> Result<String> {
     stream.read_to_string(&mut s)?;
     Ok(s.trim().into())
 }
+pub fn hypr_dir() -> PathBuf {
+    env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join(".config"))
+        .join("hypr")
+}
+// Hyprland starts nothing on its own. A login brings the theme back only when
+// the user's config runs `hytheme resume`.
+pub fn starts_at_login(dir: &Path) -> bool {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "conf"))
+        .filter_map(|e| fs::read_to_string(e.path()).ok())
+        .any(|s| {
+            s.lines().any(|l| {
+                let l = l.trim_start();
+                l.starts_with("exec") && l.contains("hytheme") && l.contains("resume")
+            })
+        })
+}
 pub fn check() -> Result<()> {
     ensure!(
         ipc("/version")?
@@ -118,6 +140,12 @@ fn own_scope(cmd: Command) -> Command {
     }
     run
 }
+// Hyprland keeps listing a layer whose client is gone, with pid -1, until it has faded out.
+fn shown(layers: &str, name: &str) -> bool {
+    layers
+        .lines()
+        .any(|l| l.contains(name) && !l.contains("pid: -1"))
+}
 fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     let tag = namespace(dir);
     let log = fs::File::create(dir.join("shell.log"))?;
@@ -160,7 +188,7 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
                 break;
             }
             let layers = ipc("/layers")?;
-            if layers.contains(&format!("{tag}-bar")) && layers.contains(&format!("{tag}-wall")) {
+            if shown(&layers, &format!("{tag}-bar")) && shown(&layers, &format!("{tag}-wall")) {
                 return Ok(());
             }
         }
@@ -252,10 +280,7 @@ pub fn switch(
         fs::write(p.join("theme.json"), t.to_string())?;
         fs::write(p.join("id"), k)?;
         fs::copy(root().join("qml/Desktop.qml"), p.join("shell.qml"))?;
-        let config = env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home().join(".config"))
-            .join("hypr/hyprland.conf");
+        let config = hypr_dir().join("hyprland.conf");
         if config.is_file() {
             fs::copy(config, p.join("baseline.conf"))?;
         }
@@ -277,7 +302,7 @@ pub fn switch(
             "resume" => {
                 let dir = old.as_ref().context("No saved theme")?;
                 reload(Some(dir))?;
-                if !ipc("/layers")?.contains(&namespace(dir))
+                if !shown(&ipc("/layers")?, &namespace(dir))
                     && let Err(e) = start(dir, None)
                 {
                     reload(None)?;
@@ -321,4 +346,28 @@ pub fn switch(
     }
     sync_panels();
     Ok(target.cloned())
+}
+#[cfg(test)]
+#[test]
+fn login_line_counts_only_when_it_runs_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(!starts_at_login(dir.path()));
+    fs::write(
+        dir.path().join("hyprland.conf"),
+        "# exec-once = hytheme resume\nbind = SUPER, U, exec, ~/.local/bin/hytheme gallery\n",
+    )
+    .unwrap();
+    assert!(!starts_at_login(dir.path()));
+    fs::write(
+        dir.path().join("hyprland.conf.bak"),
+        "exec-once = hytheme resume\n",
+    )
+    .unwrap();
+    assert!(!starts_at_login(dir.path()));
+    fs::write(
+        dir.path().join("startup.conf"),
+        "exec-once = ~/.local/bin/hytheme resume\n",
+    )
+    .unwrap();
+    assert!(starts_at_login(dir.path()));
 }

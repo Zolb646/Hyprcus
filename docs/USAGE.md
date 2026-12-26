@@ -12,6 +12,12 @@ hytheme sandbox
 
 The installer builds a release binary, links `~/.local/bin/hytheme` and registers **Hyprcus** with your desktop launcher. Rebuild after moving the checkout. If that directory is outside PATH, use `./hytheme`. If you used the [first version](LEGACY.md), which copied files into `~/.config`, `./restore` puts your own files back.
 
+Hyprland starts nothing on its own, so a theme is gone after a reboot until something starts it. Add this line to `~/.config/hypr/hyprland.conf` to bring back the last theme at every login. `hytheme doctor` tells you when the line is missing.
+
+```ini
+exec-once = ~/.local/bin/hytheme resume
+```
+
 **Start with sandbox** if you use Waybar, Islet or another shell. It opens a nested compositor and a gallery with disposable theme storage. Close the nested window to exit. Export wanted presets before leaving. The nested session isolates appearance and IPC, but apps still have your user privileges and may access your home and hardware. Avoid lock, brightness and audio tests there. Use one session per data directory.
 
 Run `hytheme gallery` for your actual session. The window is the preview: it shows the selected theme's wallpaper, bar and colors, and its panes use the theme's own gaps, corners and font. Pick a theme on the left, change it on the right. **New from wallpaper** makes a theme from one image and samples its colors. Colors come from the wallpaper, the original palette or your own swatches. **All settings** holds every other field, saving a copy, export, reset and Chrome. Ctrl+P tries the current edits for ten seconds, Ctrl+Enter applies them and Ctrl+Z undoes a switch.
