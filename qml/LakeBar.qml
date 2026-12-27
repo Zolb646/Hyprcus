@@ -8,6 +8,7 @@ Rectangle {
     id: strip
     required property var shell
     required property date now
+    property var screen: null
     readonly property var battery: UPower.displayDevice
     readonly property bool narrow: parent.width < 740
     width: content.width + 28
@@ -61,7 +62,7 @@ Rectangle {
                 model:strip.shell.t.workspace_count
                 ButtonArea {
                     required property int index
-                    readonly property bool active:Hyprland.focusedWorkspace?.id===index+1
+                    readonly property bool active:strip.shell.room(strip.screen)===index+1
                     width:strip.narrow?20:27;hint:"Workspace "+(index+1)
                     onActivate:Hyprland.dispatch("workspace "+(index+1))
                     Rectangle {

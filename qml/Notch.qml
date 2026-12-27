@@ -149,7 +149,7 @@ PanelWindow {
         onRested:page=>{if(win.eager&&(!win.open||win.shell.byHover))win.shell.show(page,true)}
     }
     component End: Ends {
-        shell:win.shell;look:win.look;now:win.now;surface:win.surface;frost:mist
+        shell:win.shell;look:win.look;now:win.now;surface:win.surface;frost:mist;screen:win.screen
         width:implicitWidth;height:implicitHeight
         x:win.vertical?(win.far?win.width-width:0):finish?win.width-width:0
         y:win.vertical?(finish?win.height-height:0):win.far?win.height-height:0

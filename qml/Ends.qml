@@ -13,6 +13,8 @@ Item {
     required property var look
     required property date now
     property bool finish: false
+    // The monitor this end is on: it marks that monitor's workspace.
+    property var screen: null
     // Off while the island itself shows the time.
     property bool clock: true
     property string surface: "black"
@@ -118,7 +120,7 @@ Item {
         id:places
         Line {
             id:start
-            readonly property int current:Hyprland.focusedWorkspace?.id??1
+            readonly property int current:ends.shell.room(ends.screen)
             readonly property var rooms:Hyprland.workspaces.values
             readonly property var numbers:{
                 const all=new Set(Array.from({length:ends.shell.t.workspace_count},(_,i)=>i+1))

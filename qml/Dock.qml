@@ -59,6 +59,8 @@ Item {
         id:file
         path:(Quickshell.env("HYTHEME_HOME")||Quickshell.env("HOME")+"/.local/share/hytheme")+"/dock.json"
         blockWrites:true;printErrors:false
+        // Each monitor has a dock: one that keeps or drops an app tells the others through the file.
+        watchChanges:true;onFileChanged:reload()
         onLoaded:{
             try {
                 const order=JSON.parse(text()).order

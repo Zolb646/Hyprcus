@@ -26,6 +26,8 @@ PanelWindow {
     readonly property int span:level?254:detail?(expanded?382:332):playing?264:46
     readonly property int depth:detail?(expanded?157:77):46
     visible:!shell.notch&&t.island!=="off"&&!shell.panel&&(media||!!level)
+    // Without this the compositor picks whichever monitor has the focus.
+    screen:shell.main
     color:"transparent"
     exclusionMode:ExclusionMode.Ignore
     WlrLayershell.layer:WlrLayer.Overlay

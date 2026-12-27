@@ -63,6 +63,10 @@ enum Action {
         prepare: bool,
     },
     Notifications,
+    /// Put the bar or island on this monitor. Without a name, print the choice.
+    Monitor {
+        name: Option<String>,
+    },
     Wallpapers,
     Pictures,
     /// Print a path Qt can display for this image.
@@ -278,6 +282,31 @@ fn main() -> Result<()> {
         Sync => {
             let dir = session::current()?.context("Apply a theme first")?;
             sync::refresh(Some(&dir), true)?
+        }
+        Monitor { name: None } => println!(
+            "{}",
+            fs::read_to_string(data().join("monitor"))
+                .unwrap_or_default()
+                .trim()
+        ),
+        Monitor { name: Some(name) } => {
+            let found: V = serde_json::from_str(&session::ipc("j/monitors")?)?;
+            let names: Vec<&str> = found
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m["name"].as_str())
+                .collect();
+            ensure!(
+                names.contains(&name.as_str()),
+                "No monitor named {name}. Connected: {}",
+                names.join(", ")
+            );
+            fs::create_dir_all(data())?;
+            // Replaced in one step: the running shell watches this file.
+            let file = tempfile::NamedTempFile::new_in(data())?;
+            fs::write(file.path(), name)?;
+            file.persist(data().join("monitor"))?;
         }
         Apps | Switcher | Wallpapers | Overview | Notifications => {
             let method = match cmd {

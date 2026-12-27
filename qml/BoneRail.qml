@@ -7,6 +7,7 @@ Item {
     id: rail
     required property var shell
     required property date now
+    property var screen: null
     readonly property var battery: UPower.displayDevice
     readonly property int step: Math.min(42,Math.floor((height-220)/shell.t.workspace_count))
     component Key: Rectangle {
@@ -51,7 +52,7 @@ Item {
                 height:rail.step
                 glyph:String(index+1).padStart(2,"0")
                 symbol:false
-                selected:Hyprland.focusedWorkspace?.id===index+1
+                selected:rail.shell.room(rail.screen)===index+1
                 hint:"Workspace "+(index+1)
                 onPressed:Hyprland.dispatch("workspace "+(index+1))
                 opacity:selected?1:.65

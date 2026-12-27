@@ -59,6 +59,18 @@ ShellRoot {
     // The same speaker everywhere on the island; muted counts as 0.
     function speaker(amount) {return !amount?"\ue04f":amount<50?"\ue04d":"\ue050"}
     property string panel: ""
+    // The bar or island lives on one monitor: the one chosen with `hytheme monitor`, or the first
+    // while that one is unplugged. The wallpaper and the dock are on all of them.
+    property string wanted: ""
+    readonly property var main: Quickshell.screens.find(s=>s.name===wanted)??Quickshell.screens[0]??null
+    FileView {
+        path:(Quickshell.env("HYTHEME_HOME")||Quickshell.env("HOME")+"/.local/share/hytheme")+"/monitor"
+        watchChanges:true;printErrors:false
+        onFileChanged:reload()
+        onLoaded:root.wanted=text().trim()
+        onLoadFailed:root.wanted=""
+    }
+    function room(screen) {return Hyprland.monitorFor(screen)?.activeWorkspace?.id??Hyprland.focusedWorkspace?.id??1}
     function run(args) { Quickshell.execDetached(args) }
     // Lives here, not in the picker: closing the picker must not kill a half-done switch.
     readonly property bool applying: applyJob.running
@@ -75,7 +87,7 @@ ShellRoot {
     }
     readonly property color tint: look.accent
     function focusPanel(){Qt.callLater(()=>{
-        if(notch)notchLoader.item?.open_()
+        if(notch)notches.instances[0]?.open_()
         else if(panel==="apps")launcher.open()
         else if(picking)picker.open()
     })}
@@ -156,6 +168,7 @@ ShellRoot {
     component Group: Rectangle {
         id: group
         required property var parts
+        property var screen: null
         property bool upright:root.vertical
         implicitWidth: grid.implicitWidth+14
         implicitHeight:grid.implicitHeight+8
@@ -178,7 +191,7 @@ ShellRoot {
                                 model:root.t.workspace_count
                                 Chip {
                                     required property int index
-                                    readonly property bool current:Hyprland.focusedWorkspace?.id===index+1
+                                    readonly property bool current:root.room(group.screen)===index+1
                                     readonly property bool numbers:root.t.indicator==="numbers"
                                     selected:numbers&&current
                                     implicitWidth:numbers?30:group.upright?32:24
@@ -211,7 +224,7 @@ ShellRoot {
                                     if(root.style==="cyberpunk")return "SYS // "+root.ram
                                     return root.feature
                                 }
-                                if(key==="themes") return group.upright||bar.width<1300?"◈":"◈   Themes"
+                                if(key==="themes") return group.upright||(group.screen?.width??1920)<1300?"◈":"◈   Themes"
                                 if(key==="monitor") return root.ram
                                 if(key==="battery") return UPower.displayDevice?.isPresent?Math.round(100*UPower.displayDevice.percentage)+"%":"AC"
                                 if(key==="clock") return Qt.formatDateTime(clock.date,group.upright?"HH\nmm":"HH:mm")
@@ -232,148 +245,168 @@ ShellRoot {
             }
         }
     }
-    PanelWindow {
-        id:wallpaper
-        WlrLayershell.namespace:root.ns+"-wall"
-        WlrLayershell.layer:WlrLayer.Background
-        exclusionMode:ExclusionMode.Ignore
-        anchors {left:true;right:true;top:true;bottom:true}
-        Backdrop {anchors.fill:parent;animate:root.t.speed>0}
-        Widget {shell:root;now:clock.date;output:wallpaper.screen?.name??""}
-    }
-    PanelWindow {
-        id:bar
-        mask:root.notch?nothing:null
-        Region {id:nothing}
-        readonly property bool lake:root.style==="stillwater"&&!root.vertical&&!root.notch
-        readonly property bool bone:root.style==="ossuary"&&root.vertical&&!root.notch
-        Loader {anchors.fill:parent;active:bar.bone;sourceComponent:Component {BoneRail {shell:root;now:clock.date}}}
-        LakeBar {
-            readonly property bool displaced:root.t.island==="top"&&dynamicIsland.visible
-            visible:bar.lake&&(!displaced||parent.width>1240)
-            anchors.verticalCenter:parent.verticalCenter
-            x:displaced?0:(parent.width-width)/2
-            shell:root;now:clock.date
-            scale:Math.min(1,parent.width/width)
-            Behavior on x {NumberAnimation {duration:root.t.speed?250:0;easing.type:Easing.OutCubic}}
-        }
-        Rectangle {
-            anchors.fill:parent
-            visible:!root.notch&&(root.style==="retro"||root.style==="productivity")
-            color:root.style==="retro"?root.t.palette[1]:root.bg
-            border.width:1;border.color:Qt.alpha(root.fg,.18)
-        }
-        Row {
-            visible:!root.notch&&root.style==="retro"&&!root.vertical
-            anchors.centerIn:parent
-            spacing:4
-            Repeater {
-                model:parent.visible?root.windows.slice(0,3):[]
-                Chip {
-                    required property var modelData
-                    label:(modelData?.appId||modelData?.title||"Window").slice(0,12)
-                    selected:!!modelData?.activated
-                    onClicked:modelData?.activate()
-                }
+    Variants {
+        model:Quickshell.screens
+        PanelWindow {
+            required property var modelData
+            screen:modelData
+            id:wallpaper
+            WlrLayershell.namespace:root.ns+"-wall"
+            WlrLayershell.layer:WlrLayer.Background
+            exclusionMode:ExclusionMode.Ignore
+            anchors {left:true;right:true;top:true;bottom:true}
+            Backdrop {anchors.fill:parent;animate:root.t.speed>0}
+            Loader {
+                anchors.fill:parent
+                active:wallpaper.modelData.name===root.main?.name
+                sourceComponent:Component {Widget {shell:root;now:clock.date;output:wallpaper.modelData.name}}
             }
         }
-        WlrLayershell.namespace:root.ns+"-bar"
-        color:"transparent"
-        anchors {left:root.edge!=="right";right:root.edge!=="left";top:root.edge!=="bottom";bottom:root.edge!=="top"}
-        // Notch themes only reserve a strip here; the island and its ends are drawn in their own window.
-        readonly property int gap:root.notch?0:root.t.margin
-        margins {top:bar.gap;bottom:bar.gap;left:bar.gap;right:bar.gap}
-        implicitWidth:root.vertical?root.notch?46:Math.max(bar.bone?44:72,root.t.height):1
-        implicitHeight:root.vertical?1:root.notch?34:Math.max(40,root.t.height)
-        Repeater {
-            model:root.notch||bar.lake||bar.bone?[]:root.t.modules
-            Group {
-                required property var modelData
-                required property int index
-                visible:parts.length>0
-                parts: {
-                    const parts=root.modules(modelData)
-                    const hasClock=root.t.modules.some(g=>g.includes("clock"))
-                    const hasMedia=root.t.modules.some(g=>g.includes("media")||g.includes("island"))
-                    if(index===0){
-                        const keys=["themes",...parts]
-                        if(root.style==="retro")return ["feature",...keys.filter(k=>k!=="apps")]
-                        if(root.style==="zen")return ["themes",...parts,...root.t.modules[1].filter(k=>k==="workspaces")]
+    }
+    Variants {
+        model:root.main?[root.main]:[]
+        PanelWindow {
+            required property var modelData
+            screen:modelData
+            id:bar
+            mask:root.notch?nothing:null
+            Region {id:nothing}
+            readonly property bool lake:root.style==="stillwater"&&!root.vertical&&!root.notch
+            readonly property bool bone:root.style==="ossuary"&&root.vertical&&!root.notch
+            Loader {anchors.fill:parent;active:bar.bone;sourceComponent:Component {BoneRail {shell:root;now:clock.date;screen:bar.modelData}}}
+            LakeBar {
+                readonly property bool displaced:root.t.island==="top"&&dynamicIsland.visible
+                visible:bar.lake&&(!displaced||parent.width>1240)
+                anchors.verticalCenter:parent.verticalCenter
+                x:displaced?0:(parent.width-width)/2
+                shell:root;now:clock.date;screen:bar.modelData
+                scale:Math.min(1,parent.width/width)
+                Behavior on x {NumberAnimation {duration:root.t.speed?250:0;easing.type:Easing.OutCubic}}
+            }
+            Rectangle {
+                anchors.fill:parent
+                visible:!root.notch&&(root.style==="retro"||root.style==="productivity")
+                color:root.style==="retro"?root.t.palette[1]:root.bg
+                border.width:1;border.color:Qt.alpha(root.fg,.18)
+            }
+            Row {
+                visible:!root.notch&&root.style==="retro"&&!root.vertical
+                anchors.centerIn:parent
+                spacing:4
+                Repeater {
+                    model:parent.visible?root.windows.slice(0,3):[]
+                    Chip {
+                        required property var modelData
+                        label:(modelData?.appId||modelData?.title||"Window").slice(0,12)
+                        selected:!!modelData?.activated
+                        onClicked:modelData?.activate()
+                    }
+                }
+            }
+            WlrLayershell.namespace:root.ns+"-bar"
+            color:"transparent"
+            anchors {left:root.edge!=="right";right:root.edge!=="left";top:root.edge!=="bottom";bottom:root.edge!=="top"}
+            // Notch themes only reserve a strip here; the island and its ends are drawn in their own window.
+            readonly property int gap:root.notch?0:root.t.margin
+            margins {top:bar.gap;bottom:bar.gap;left:bar.gap;right:bar.gap}
+            implicitWidth:root.vertical?root.notch?46:Math.max(bar.bone?44:72,root.t.height):1
+            implicitHeight:root.vertical?1:root.notch?34:Math.max(40,root.t.height)
+            Repeater {
+                model:root.notch||bar.lake||bar.bone?[]:root.t.modules
+                Group {
+                    required property var modelData
+                    required property int index
+                    screen:bar.modelData
+                    visible:parts.length>0
+                    parts: {
+                        const parts=root.modules(modelData)
+                        const hasClock=root.t.modules.some(g=>g.includes("clock"))
+                        const hasMedia=root.t.modules.some(g=>g.includes("media")||g.includes("island"))
+                        if(index===0){
+                            const keys=["themes",...parts]
+                            if(root.style==="retro")return ["feature",...keys.filter(k=>k!=="apps")]
+                            if(root.style==="zen")return ["themes",...parts,...root.t.modules[1].filter(k=>k==="workspaces")]
 
-                        if(root.style==="monochrome")return ["themes","feature",...parts.filter(k=>k!=="title")]
-                        if(root.style==="glass")return ["themes","feature",...parts.filter(k=>k!=="apps")]
+                            if(root.style==="monochrome")return ["themes","feature",...parts.filter(k=>k!=="title")]
+                            if(root.style==="glass")return ["themes","feature",...parts.filter(k=>k!=="apps")]
+                            return keys
+                        }
+                        if(index===1){
+                            if(root.vertical)return [...(root.feature?["feature"]:[]),...parts]
+                            if(root.islandMode&&root.player)return []
+                            if(root.style==="cyberpunk")return ["feature"]
+                            if(root.style==="zen")return ["feature"]
+                            if(root.style==="retro"||root.style==="void")return []
+                            return parts
+                        }
+                        let keys=parts
+                        if(!hasClock||root.t.modules[1].includes("clock"))keys=["clock",...keys]
+                        if(root.style==="cyberpunk")keys=keys.filter(k=>k!=="monitor").concat(root.player?["feature"]:[])
+
                         return keys
                     }
-                    if(index===1){
-                        if(root.vertical)return [...(root.feature?["feature"]:[]),...parts]
-                        if(root.islandMode&&root.player)return []
-                        if(root.style==="cyberpunk")return ["feature"]
-                        if(root.style==="zen")return ["feature"]
-                        if(root.style==="retro"||root.style==="void")return []
-                        return parts
-                    }
-                    let keys=parts
-                    if(!hasClock||root.t.modules[1].includes("clock"))keys=["clock",...keys]
-                    if(root.style==="cyberpunk")keys=keys.filter(k=>k!=="monitor").concat(root.player?["feature"]:[])
-
-                    return keys
+                    scale:!root.vertical&&width>parent.width*.295?parent.width*.295/width:1
+                    transformOrigin:index===0?Item.Left:Item.Right
+                    x:(parent.width-width)*(root.vertical?.5:index/2)
+                    y:(parent.height-height)*(root.vertical?index/2:.5)
                 }
-                scale:!root.vertical&&width>parent.width*.295?parent.width*.295/width:1
-                transformOrigin:index===0?Item.Left:Item.Right
-                x:(parent.width-width)*(root.vertical?.5:index/2)
-                y:(parent.height-height)*(root.vertical?index/2:.5)
             }
         }
     }
-    PanelWindow {
-        visible:root.t.dock!=="off"&&root.modules(root.t.pins).length>0
-        WlrLayershell.namespace:root.ns+"-dock"
-        color:"transparent"
-        anchors {bottom:root.t.dock==="bottom";left:root.t.dock==="left";right:root.t.dock==="right"}
-        id:shelf
-        readonly property string side: root.t.dock
-        readonly property bool hides: root.t.dock_mode==="hide"
-        readonly property bool out: !hides||near.hovered||linger.running||dock.busy||dock.held
-        // Zero still keeps clear of a bar on the same edge, but moves no windows.
-        exclusiveZone:root.t.dock_mode==="reserve"?(side==="bottom"?deep:wide):0
-        // The dock and its gap to the edge. The rest of the window shows names, a menu and growing icons, and lets clicks through.
-        readonly property int wide: dock.width+(side==="bottom"?0:10)
-        readonly property int deep: dock.height+(side==="bottom"?10:0)
-        readonly property int left: side==="bottom"?dock.spare:side==="right"?dock.room:0
-        readonly property int top: side==="bottom"?dock.room:dock.spare
-        implicitWidth:wide+(side==="bottom"?2*dock.spare:dock.room);implicitHeight:deep+(side==="bottom"?top:2*dock.spare)
-        // While hidden only a thin strip at the edge takes the pointer. An open menu takes the whole window.
-        readonly property rect live: {
-            const r=dock.reach
-            if(dock.busy)return Qt.rect(0,0,width,height)
-            if(!out)return side==="bottom"?Qt.rect(left,height-4,wide,4):Qt.rect(side==="right"?width-4:0,top,4,deep)
-            if(side==="bottom")return Qt.rect(left+r.x,top+r.y,r.width,height-top-r.y)
-            return side==="left"?Qt.rect(0,top+r.y,dock.rest+r.width,r.height):Qt.rect(left+r.x,top+r.y,width-left-r.x,r.height)
-        }
-        mask:Region {x:shelf.live.x;y:shelf.live.y;width:shelf.live.width;height:shelf.live.height}
-        Timer {id:linger;interval:350}
-        Item {
-            anchors.fill:parent
-            // The dock has to be inside: icons take the hover from anything that is not their parent.
-            HoverHandler {id:near;onHoveredChanged:if(!hovered)linger.restart()}
-            Dock {
-                id:dock
-                side:shelf.side
-                readonly property int rest: shelf.side==="left"?10:shelf.left
-                x:shelf.out||shelf.side==="bottom"?rest:shelf.side==="left"?-width:shelf.width
-                y:shelf.out||shelf.side!=="bottom"?shelf.top:shelf.height
-                Behavior on x {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
-                Behavior on y {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
-                pins:root.modules(root.t.pins)
-                vertical:root.t.dock!=="bottom"
-                look:root.look
-                size:root.t.dock_size;zoom:root.t.dock_zoom/100
-                dots:root.t.dock_dots==="on";bounce:root.t.dock_bounce==="on"
-                hot:near.hovered
-                over:shelf.side==="bottom"?near.point.position.y-y>=-grow:shelf.side==="left"?near.point.position.x-x<=width+grow:near.point.position.x-x>=-grow
-                at:shelf.side==="bottom"?near.point.position.x-x:near.point.position.y-y
-                animate:root.t.speed>0
-                onLaunch:key=>root.action(key)
+    Variants {
+        model:Quickshell.screens
+        PanelWindow {
+            required property var modelData
+            screen:modelData
+            visible:root.t.dock!=="off"&&root.modules(root.t.pins).length>0
+            WlrLayershell.namespace:root.ns+"-dock"
+            color:"transparent"
+            anchors {bottom:root.t.dock==="bottom";left:root.t.dock==="left";right:root.t.dock==="right"}
+            id:shelf
+            readonly property string side: root.t.dock
+            readonly property bool hides: root.t.dock_mode==="hide"
+            readonly property bool out: !hides||near.hovered||linger.running||dock.busy||dock.held
+            // Zero still keeps clear of a bar on the same edge, but moves no windows.
+            exclusiveZone:root.t.dock_mode==="reserve"?(side==="bottom"?deep:wide):0
+            // The dock and its gap to the edge. The rest of the window shows names, a menu and growing icons, and lets clicks through.
+            readonly property int wide: dock.width+(side==="bottom"?0:10)
+            readonly property int deep: dock.height+(side==="bottom"?10:0)
+            readonly property int left: side==="bottom"?dock.spare:side==="right"?dock.room:0
+            readonly property int top: side==="bottom"?dock.room:dock.spare
+            implicitWidth:wide+(side==="bottom"?2*dock.spare:dock.room);implicitHeight:deep+(side==="bottom"?top:2*dock.spare)
+            // While hidden only a thin strip at the edge takes the pointer. An open menu takes the whole window.
+            readonly property rect live: {
+                const r=dock.reach
+                if(dock.busy)return Qt.rect(0,0,width,height)
+                if(!out)return side==="bottom"?Qt.rect(left,height-4,wide,4):Qt.rect(side==="right"?width-4:0,top,4,deep)
+                if(side==="bottom")return Qt.rect(left+r.x,top+r.y,r.width,height-top-r.y)
+                return side==="left"?Qt.rect(0,top+r.y,dock.rest+r.width,r.height):Qt.rect(left+r.x,top+r.y,width-left-r.x,r.height)
+            }
+            mask:Region {x:shelf.live.x;y:shelf.live.y;width:shelf.live.width;height:shelf.live.height}
+            Timer {id:linger;interval:350}
+            Item {
+                anchors.fill:parent
+                // The dock has to be inside: icons take the hover from anything that is not their parent.
+                HoverHandler {id:near;onHoveredChanged:if(!hovered)linger.restart()}
+                Dock {
+                    id:dock
+                    side:shelf.side
+                    readonly property int rest: shelf.side==="left"?10:shelf.left
+                    x:shelf.out||shelf.side==="bottom"?rest:shelf.side==="left"?-width:shelf.width
+                    y:shelf.out||shelf.side!=="bottom"?shelf.top:shelf.height
+                    Behavior on x {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
+                    Behavior on y {enabled:shelf.hides&&root.t.speed>0;NumberAnimation {duration:200;easing.type:Easing.OutCubic}}
+                    pins:root.modules(root.t.pins)
+                    vertical:root.t.dock!=="bottom"
+                    look:root.look
+                    size:root.t.dock_size;zoom:root.t.dock_zoom/100
+                    dots:root.t.dock_dots==="on";bounce:root.t.dock_bounce==="on"
+                    hot:near.hovered
+                    over:shelf.side==="bottom"?near.point.position.y-y>=-grow:shelf.side==="left"?near.point.position.x-x<=width+grow:near.point.position.x-x>=-grow
+                    at:shelf.side==="bottom"?near.point.position.x-x:near.point.position.y-y
+                    animate:root.t.speed>0
+                    onLaunch:key=>root.action(key)
+                }
             }
         }
     }
@@ -408,6 +441,7 @@ ShellRoot {
     }
     PanelWindow {
         id:overlay
+        screen:root.main
         visible:!root.notch&&root.panel!==""
         color:"transparent"
         WlrLayershell.namespace:root.ns+"-controls"
@@ -566,9 +600,12 @@ ShellRoot {
             }
         }
     }
-    LazyLoader {
-        id:notchLoader
-        active:root.notch
-        Notch {shell:root;levels:dynamicIsland;now:clock.date}
+    Variants {
+        id:notches
+        model:root.notch&&root.main?[root.main]:[]
+        Notch {
+            required property var modelData
+            screen:modelData;shell:root;levels:dynamicIsland;now:clock.date
+        }
     }
 }
