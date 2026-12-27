@@ -1,4 +1,5 @@
 use super::*;
+use model::Dialect;
 use serde::{Deserialize, Serialize};
 use std::{
     io::{Read, Write},
@@ -16,7 +17,10 @@ fn state() -> Result<State> {
     if !file.exists() {
         return Ok(State::default());
     }
-    Ok(serde_json::from_slice(&fs::read(file)?)?)
+    let mut s: State = serde_json::from_slice(&fs::read(file)?)?;
+    // A generation whose folder was deleted by hand cannot be shown again.
+    s.stack.retain(|p| p.join("theme.json").is_file());
+    Ok(s)
 }
 pub fn current() -> Result<Option<PathBuf>> {
     Ok(state()?.stack.pop())
@@ -24,9 +28,9 @@ pub fn current() -> Result<Option<PathBuf>> {
 pub fn ipc(request: &str) -> Result<String> {
     let socket = PathBuf::from(env::var("XDG_RUNTIME_DIR")?)
         .join("hypr")
-        .join(env::var("HYPRLAND_INSTANCE_SIGNATURE")?)
+        .join(env::var("HYPRLAND_INSTANCE_SIGNATURE").context("Run this inside Hyprland")?)
         .join(".socket.sock");
-    let mut stream = UnixStream::connect(socket)?;
+    let mut stream = UnixStream::connect(socket).context("Hyprland does not answer")?;
     stream.set_read_timeout(Some(Duration::from_secs(4)))?;
     stream.write_all(request.as_bytes())?;
     let mut s = String::new();
@@ -41,35 +45,81 @@ pub fn hypr_dir() -> PathBuf {
 }
 // Hyprland starts nothing on its own. A login brings the theme back only when
 // the user's config runs `hytheme resume`.
-pub fn starts_at_login(dir: &Path) -> bool {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "conf"))
-        .filter_map(|e| fs::read_to_string(e.path()).ok())
-        .any(|s| {
-            s.lines().any(|l| {
-                let l = l.trim_start();
-                l.starts_with("exec") && l.contains("hytheme") && l.contains("resume")
-            })
+pub fn starts_at_login(dir: &Path, dialect: Dialect) -> bool {
+    fn search(dir: &Path, dialect: Dialect, depth: u8) -> bool {
+        fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
+            let path = e.path();
+            if path.is_dir() {
+                return depth > 0 && search(&path, dialect, depth - 1);
+            }
+            let (kind, comment) = match dialect {
+                Dialect::Conf => ("conf", "#"),
+                Dialect::Lua => ("lua", "--"),
+            };
+            path.extension().is_some_and(|x| x == kind)
+                && fs::read_to_string(path).is_ok_and(|s| {
+                    s.lines().map(str::trim_start).any(|l| {
+                        !l.starts_with(comment)
+                            && !l.contains("bind")
+                            && l.contains("hytheme")
+                            && l.contains("resume")
+                    })
+                })
         })
+    }
+    // Configs are often split over a few folders.
+    search(dir, dialect, 3)
+}
+/// The line that makes a login bring the theme back.
+pub fn login_line(dialect: Dialect) -> &'static str {
+    match dialect {
+        Dialect::Conf => "exec-once = ~/.local/bin/hytheme resume",
+        Dialect::Lua => {
+            r#"hl.on("hyprland.start", function() hl.exec_cmd("~/.local/bin/hytheme resume") end)"#
+        }
+    }
+}
+type Version = (u32, u32);
+// "Hyprland 0.57.2 built from branch ..."
+fn version(text: &str) -> Option<Version> {
+    let mut n = text.split_whitespace().nth(1)?.split('.');
+    Some((n.next()?.parse().ok()?, n.next()?.parse().ok()?))
+}
+fn installed() -> Option<Version> {
+    let out = Command::new("Hyprland").arg("--version").output().ok()?;
+    version(&String::from_utf8_lossy(&out.stdout))
+}
+/// The language a freshly started Hyprland reads.
+pub fn installed_dialect() -> Dialect {
+    if installed().is_some_and(|v| v >= (0, 55)) {
+        Dialect::Lua
+    } else {
+        Dialect::Conf
+    }
+}
+/// The language the running Hyprland reads. 0.55 and 0.56 know both, so it has to be asked.
+pub fn dialect() -> Dialect {
+    match ipc("j/status") {
+        Err(_) => installed_dialect(),
+        Ok(answer)
+            if serde_json::from_str(&answer).is_ok_and(|v: V| v["configProvider"] == "lua") =>
+        {
+            Dialect::Lua
+        }
+        Ok(_) => Dialect::Conf,
+    }
 }
 pub fn check() -> Result<()> {
+    let answer = ipc("/version")?;
+    let line = answer.lines().next().unwrap_or("");
+    // A build without a readable version gets the benefit of the doubt.
     ensure!(
-        ipc("/version")?
-            .lines()
-            .next()
-            .unwrap_or("")
-            .contains("0.53."),
-        "Live updates require Hyprland 0.53.x"
-    );
-    ensure!(
-        ipc("/configerrors")?.is_empty(),
-        "Existing compositor errors"
+        version(line).is_none_or(|v| v >= (0, 53)),
+        "Hyprcus needs Hyprland 0.53 or newer. This is {line}"
     );
     Ok(())
 }
+/// Let Hyprland read a fragment before it changes anything on screen.
 pub fn verify(file: &Path) -> Result<()> {
     let out = Command::new("Hyprland")
         .arg("--verify-config")
@@ -77,37 +127,69 @@ pub fn verify(file: &Path) -> Result<()> {
         .arg(file)
         .output()?;
     let log = String::from_utf8_lossy(&out.stdout);
-    ensure!(
-        out.status.success() && log.contains("config ok"),
-        "Invalid fragment: {log}"
-    );
+    if out.status.success() && log.contains("config ok") {
+        return Ok(());
+    }
+    // Between an upgrade and the next login the program on disk is not the one that runs and
+    // may read another language. The running one still refuses a bad line by itself.
+    if let (Some(disk), Ok(live)) = (installed(), ipc("/version"))
+        && version(&live).is_some_and(|live| live != disk)
+    {
+        return Ok(());
+    }
+    bail!("Invalid fragment: {log}")
+}
+/// Give Hyprland the look of a generation. The fragment is written anew each time, so a theme
+/// saved under an older Hyprland still works after an upgrade.
+fn dress(dir: &Path) -> Result<()> {
+    let dialect = dialect();
+    let mut t = model::saved(dir)?;
+    // The generation has its own copy of the wallpaper. The original may be gone.
+    for k in ["wallpaper", "screenshot"] {
+        t[k] = json!("")
+    }
+    let file = dir.join(dialect.file());
+    fs::write(&file, model::fragment(&t, dialect)?)?;
+    // The user's own config may have errors too. Only new ones are the theme's.
+    let before = ipc("/configerrors")?;
+    let answer = ipc(&match dialect {
+        Dialect::Conf => format!("/keyword source {}", file.display()),
+        Dialect::Lua => format!("/eval dofile({file:?})"),
+    })?;
+    ensure!(answer == "ok", "{answer}");
+    let errors = ipc("/configerrors")?;
+    ensure!(errors.is_empty() || errors == before, "{errors}");
     Ok(())
 }
-fn reload(dir: Option<&PathBuf>) -> Result<()> {
+/// Go back to the user's own config.
+fn undress() -> Result<()> {
     ensure!(ipc("/reload")? == "ok", "Reload failed");
     sleep(Duration::from_millis(220));
-    if let Some(path) = dir {
-        let response = ipc(&format!(
-            "/keyword source {}",
-            path.join("hypr.conf").display()
-        ))?;
-        ensure!(response == "ok", "{response}")
-    }
-    let errors = ipc("/configerrors")?;
-    ensure!(errors.is_empty(), "{errors}");
     Ok(())
 }
+/// The process of a generation's shell while it runs.
+pub fn shell(dir: &Path) -> Option<u32> {
+    let pid = fs::read_to_string(dir.join("pid")).ok()?.parse().ok()?;
+    fs::read(format!("/proc/{pid}/cmdline"))
+        .ok()?
+        .split(|c| *c == 0)
+        .any(|a| a == dir.join("shell.qml").as_os_str().as_encoded_bytes())
+        .then_some(pid)
+}
 fn stop(dir: &Path) {
-    if let Ok(pid) = fs::read_to_string(dir.join("pid"))
-        && let Ok(pid) = pid.parse::<u32>()
-        && pid > 1
-        && let Ok(args) = fs::read(format!("/proc/{pid}/cmdline"))
-        && args
-            .split(|c| *c == 0)
-            .any(|a| a == dir.join("shell.qml").as_os_str().as_encoded_bytes())
-    {
-        let _ = Command::new("kill").arg(pid.to_string()).status();
+    if let Some(pid) = shell(dir) {
+        unsafe { libc::kill(pid as i32, libc::SIGTERM) };
     }
+}
+/// Whether a generation's shell has quit. One that was just stopped gets a second for it.
+fn gone(dir: &Path) -> bool {
+    for _ in 0..50 {
+        if shell(dir).is_none() {
+            return true;
+        }
+        sleep(Duration::from_millis(20));
+    }
+    false
 }
 fn namespace(dir: &Path) -> String {
     format!("hyprcus-{}", dir.file_name().unwrap().to_string_lossy())
@@ -146,8 +228,29 @@ fn shown(layers: &str, name: &str) -> bool {
         .lines()
         .any(|l| l.contains(name) && !l.contains("pid: -1"))
 }
+/// A shell reads its own copy of the QML files, so an update never changes one that runs.
+fn furnish(dir: &Path) -> Result<()> {
+    for entry in fs::read_dir(root().join("qml"))? {
+        let path = entry?.path();
+        let name = path.file_name().unwrap().to_str().unwrap_or("");
+        let name = match name {
+            // These belong to the gallery and the Chrome helper, which start on their own.
+            "Gallery.qml" | "Stage.qml" | "Chrome.qml" => continue,
+            "Desktop.qml" => "shell.qml",
+            _ => name,
+        };
+        // Written, not copied: an installed file may be read-only.
+        fs::write(dir.join(name), fs::read(&path)?)?;
+    }
+    Ok(())
+}
 fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     let tag = namespace(dir);
+    // After a quick undo the last shell of this folder may still be quitting. Its layers carry
+    // the same names, so it would pass for the new one.
+    stop(dir);
+    ensure!(gone(dir), "The last shell of this theme does not quit");
+    furnish(dir)?;
     let log = fs::File::create(dir.join("shell.log"))?;
     let mut launch = own_scope(qs(&dir.join("shell.qml"))?);
     // Only call async-signal-safe setsid between fork and exec.
@@ -174,7 +277,7 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     let mut proc = launch
         .env("HC_NS", &tag)
         .env("HC_KEY", fs::read_to_string(dir.join("id"))?)
-        .env("HC_THEME", fs::read_to_string(dir.join("theme.json"))?)
+        .env("HC_THEME", model::saved(dir)?.to_string())
         .env("HC_WALL", dir.join("wall.png"))
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
@@ -182,8 +285,8 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
         .spawn()?;
     let ready = (|| -> Result<()> {
         fs::write(dir.join("pid"), proc.id().to_string())?;
-        for _ in 0..60 {
-            sleep(Duration::from_millis(70));
+        for _ in 0..400 {
+            sleep(Duration::from_millis(20));
             if proc.try_wait()?.is_some() {
                 break;
             }
@@ -241,49 +344,18 @@ pub fn switch(
     if data().join("active").exists() {
         bail!("Run ./hytheme-gtk reset from the v0.1.1 checkout before switching")
     }
+    // Deleted again when anything below fails.
+    let mut made = None;
     if let Some((k, t)) = new {
-        let fragment = model::fragment(&t)?;
         let temp = tempfile::Builder::new().prefix("gen-").tempdir_in(data())?;
         let p = temp.path();
-        fs::write(p.join("hypr.conf"), fragment)?;
-        verify(&p.join("hypr.conf"))?;
-        for name in [
-            "Launcher.qml",
-            "Dock.qml",
-            "LakeBar.qml",
-            "BoneRail.qml",
-            "Island.qml",
-            "Switcher.qml",
-            "Backdrop.qml",
-            "Inbox.qml",
-            "Look.qml",
-            "Notch.qml",
-            "Glass.qml",
-            "Rail.qml",
-            "Day.qml",
-            "Today.qml",
-            "Widget.qml",
-            "Lyrics.qml",
-            "Controls.qml",
-            "Player.qml",
-            "Radios.qml",
-            "Ear.qml",
-            "Meter.qml",
-            "Ends.qml",
-            "Deck.qml",
-            "Photo.qml",
-            "Filmstrip.qml",
-        ] {
-            fs::copy(root().join("qml").join(name), p.join(name))?;
-        }
+        let dialect = dialect();
+        let fragment = p.join(dialect.file());
+        fs::write(&fragment, model::fragment(&t, dialect)?)?;
+        verify(&fragment)?;
         adapters::render(&t, p)?;
         fs::write(p.join("theme.json"), t.to_string())?;
         fs::write(p.join("id"), k)?;
-        fs::copy(root().join("qml/Desktop.qml"), p.join("shell.qml"))?;
-        let config = hypr_dir().join("hyprland.conf");
-        if config.is_file() {
-            fs::copy(config, p.join("baseline.conf"))?;
-        }
         let img = model::wall(&t)?;
         if t["wallpaper"] == "" {
             fs::copy(img, p.join("wall.png"))?;
@@ -292,7 +364,8 @@ pub fn switch(
                 .thumbnail(3840, 2160)
                 .save(p.join("wall.png"))?
         }
-        s.stack.push(temp.keep())
+        s.stack.push(p.into());
+        made = Some(temp)
     } else {
         match action {
             "reset" => s.stack.clear(),
@@ -301,11 +374,11 @@ pub fn switch(
             }
             "resume" => {
                 let dir = old.as_ref().context("No saved theme")?;
-                reload(Some(dir))?;
+                dress(dir)?;
                 if !shown(&ipc("/layers")?, &namespace(dir))
                     && let Err(e) = start(dir, None)
                 {
-                    reload(None)?;
+                    undress()?;
                     return Err(e);
                 }
                 sync_panels();
@@ -319,9 +392,12 @@ pub fn switch(
         return Ok(old);
     }
     let result = (|| -> Result<()> {
-        reload(target)?;
-        if let Some(p) = target {
-            start(p, old.as_ref())?
+        match target {
+            Some(p) => {
+                dress(p)?;
+                start(p, old.as_ref())?
+            }
+            None => undress()?,
         }
         let mut file = tempfile::NamedTempFile::new_in(data())?;
         serde_json::to_writer(&mut file, &s)?;
@@ -332,8 +408,13 @@ pub fn switch(
         if let Some(p) = target {
             stop(p)
         }
-        reload(old.as_ref()).context(format!("Recovery failed after {err}"))?;
+        undress()
+            .and_then(|_| old.as_ref().map_or(Ok(()), |p| dress(p)))
+            .context(format!("Recovery failed after {err}"))?;
         return Err(err);
+    }
+    if let Some(temp) = made {
+        let _ = temp.keep();
     }
     if let Some(p) = old {
         stop(&p)
@@ -350,24 +431,49 @@ pub fn switch(
 #[cfg(test)]
 #[test]
 fn login_line_counts_only_when_it_runs_resume() {
-    let dir = tempfile::tempdir().unwrap();
-    assert!(!starts_at_login(dir.path()));
-    fs::write(
-        dir.path().join("hyprland.conf"),
-        "# exec-once = hytheme resume\nbind = SUPER, U, exec, ~/.local/bin/hytheme gallery\n",
-    )
-    .unwrap();
-    assert!(!starts_at_login(dir.path()));
-    fs::write(
-        dir.path().join("hyprland.conf.bak"),
-        "exec-once = hytheme resume\n",
-    )
-    .unwrap();
-    assert!(!starts_at_login(dir.path()));
-    fs::write(
-        dir.path().join("startup.conf"),
-        "exec-once = ~/.local/bin/hytheme resume\n",
-    )
-    .unwrap();
-    assert!(starts_at_login(dir.path()));
+    use Dialect::*;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let put = |name: &str, text: &str| fs::write(dir.join(name), text).unwrap();
+    assert!(!starts_at_login(dir, Conf));
+    put(
+        "hyprland.conf",
+        "# exec-once = hytheme resume\nbind = SUPER, U, exec, ~/.local/bin/hytheme gallery\nbind = SUPER, R, exec, hytheme resume\n",
+    );
+    put("hyprland.conf.bak", "exec-once = hytheme resume\n");
+    assert!(!starts_at_login(dir, Conf));
+    fs::create_dir(dir.join("parts")).unwrap();
+    put("parts/startup.conf", login_line(Conf));
+    assert!(starts_at_login(dir, Conf));
+    // After the move to Lua the old files are no longer read.
+    assert!(!starts_at_login(dir, Lua));
+    put(
+        "hyprland.lua",
+        "-- hytheme resume\nhl.bind(\"SUPER + R\", hl.dsp.exec_cmd(\"hytheme resume\"))\n",
+    );
+    assert!(!starts_at_login(dir, Lua));
+    put(
+        "startup.lua",
+        "hl.on(\"hyprland.start\", function ()\n  hl.exec_cmd(\"hytheme resume\")\nend)\n",
+    );
+    assert!(starts_at_login(dir, Lua));
+}
+#[cfg(test)]
+#[test]
+fn the_suggested_login_line_is_recognized() {
+    for (dialect, name) in [(Dialect::Conf, "a.conf"), (Dialect::Lua, "a.lua")] {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(name), login_line(dialect)).unwrap();
+        assert!(starts_at_login(dir.path(), dialect), "{dialect:?}");
+    }
+}
+#[cfg(test)]
+#[test]
+fn versions_are_read_from_what_hyprland_prints() {
+    assert_eq!(
+        version("Hyprland 0.57.2 built from branch v0.57.2 at commit 11cbc6c5"),
+        Some((0, 57))
+    );
+    assert_eq!(version("config ok"), None);
+    assert_eq!(version(""), None);
 }

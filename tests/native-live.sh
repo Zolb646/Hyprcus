@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 [[ ${HYTHEME_TEST:-} == isolated && $XDG_RUNTIME_DIR == /tmp/* && $HYTHEME_HOME == "$XDG_RUNTIME_DIR/data" ]] || exit 2
-bin=./target/release/hytheme
+bin=${HYTHEME_BIN:-./target/release/hytheme}
 $bin reset
 baseline=$(hyprctl getoption decoration:rounding)
 bindings=$(hyprctl -j binds)

@@ -325,11 +325,55 @@ pub fn displayable(source: &Path) -> Result<PathBuf> {
     }
     Ok(path)
 }
-pub fn fragment(t: &V) -> Result<String> {
+/// The theme of a saved generation. One written by an older version may miss newer fields.
+pub fn saved(dir: &Path) -> Result<V> {
+    let own: serde_json::Map<String, V> =
+        serde_json::from_slice(&fs::read(dir.join("theme.json"))?)?;
+    let mut t = blank();
+    for (field, v) in t.as_object_mut().unwrap() {
+        if let Some(own) = own.get(field) {
+            *v = own.clone()
+        }
+    }
+    Ok(t)
+}
+/// Hyprland reads its settings in its own format or, since 0.55, in Lua. 0.57 reads only Lua.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Dialect {
+    Conf,
+    Lua,
+}
+impl Dialect {
+    pub fn file(self) -> &'static str {
+        match self {
+            Dialect::Conf => "hypr.conf",
+            Dialect::Lua => "hypr.lua",
+        }
+    }
+}
+/// What Hyprland itself has to change for a theme. Every setting is always written, so one
+/// theme can follow another without reading the user's config again.
+pub fn fragment(t: &V, dialect: Dialect) -> Result<String> {
+    use Dialect::*;
     validate(t)?;
-    let c = |i: usize| &t["palette"][i].as_str().unwrap()[1..];
-    let mut lines = String::new();
-    for (k, field) in [
+    let color = |i: usize| format!("rgb({})", &t["palette"][i].as_str().unwrap()[1..]);
+    let word = |s: &str| match dialect {
+        Conf => s.to_string(),
+        Lua => format!("{s:?}"),
+    };
+    let mut out = String::new();
+    let mut set = |key: &str, mut value: String| {
+        if dialect == Conf {
+            out += &format!("{key} = {value}\n");
+            return;
+        }
+        // general:col.active_border is { general = { col = { active_border = ... } } }.
+        for part in key.rsplit([':', '.']) {
+            value = format!("{{ {part} = {value} }}")
+        }
+        out += &format!("hl.config({value})\n")
+    };
+    for (key, field) in [
         ("general:border_size", "border"),
         ("general:gaps_in", "gap"),
         ("general:gaps_out", "outer"),
@@ -337,44 +381,105 @@ pub fn fragment(t: &V) -> Result<String> {
         ("decoration:active_opacity", "active"),
         ("decoration:inactive_opacity", "inactive"),
     ] {
-        lines += &format!("{k} = {}\n", t[field])
+        set(key, t[field].to_string())
     }
-    lines += &format!(
-        "general:layout = {}\ngeneral:col.active_border = rgb({}) rgb({}) {}deg\ngeneral:col.inactive_border = rgb({})\n",
-        t["layout"].as_str().unwrap(),
-        c(3),
-        c(4),
-        t["angle"],
-        c(1)
+    set("general:layout", word(t["layout"].as_str().unwrap()));
+    let (from, to, angle) = (color(3), color(4), &t["angle"]);
+    set(
+        "general:col.active_border",
+        match dialect {
+            Conf => format!("{from} {to} {angle}deg"),
+            Lua => format!("{{ colors = {{ {from:?}, {to:?} }}, angle = {angle} }}"),
+        },
     );
+    set("general:col.inactive_border", word(&color(1)));
     for (k, field) in [("blur", "size"), ("shadow", "range")] {
         let n = t[k].as_u64().unwrap();
-        lines += &format!(
-            "decoration:{k}:enabled = {}\ndecoration:{k}:{field} = {}\n",
-            n > 0,
-            n.max(1)
-        )
+        set(&format!("decoration:{k}:enabled"), (n > 0).to_string());
+        set(&format!("decoration:{k}:{field}"), n.max(1).to_string())
     }
     let speed = t["speed"].as_f64().unwrap();
-    lines += &format!("animations:enabled = {}\n", speed > 0.);
+    set("animations:enabled", (speed > 0.).to_string());
     if speed > 0. {
-        lines += &format!(
-            "bezier = hytheme,{}\n",
-            t["curve"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(V::to_string)
-                .collect::<Vec<_>>()
-                .join(",")
-        );
-        for (name, style) in [
+        let p: Vec<String> = t["curve"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(V::to_string)
+            .collect();
+        out += &match dialect {
+            Conf => format!("bezier = hytheme,{}\n", p.join(",")),
+            Lua => format!(
+                "hl.curve(\"hytheme\", {{ type = \"bezier\", points = {{ {{ {}, {} }}, {{ {}, {} }} }} }})\n",
+                p[0], p[1], p[2], p[3]
+            ),
+        };
+        for (leaf, style) in [
             ("windowsIn", "popin 88%"),
             ("windowsOut", "popin 94%"),
             ("workspaces", t["motion"].as_str().unwrap()),
         ] {
-            lines += &format!("animation = {name},1,{speed},hytheme,{style}\n")
+            out += &match dialect {
+                Conf => format!("animation = {leaf},1,{speed},hytheme,{style}\n"),
+                Lua => format!(
+                    "hl.animation({{ leaf = {leaf:?}, enabled = true, speed = {speed}, bezier = \"hytheme\", style = {style:?} }})\n"
+                ),
+            }
         }
     }
-    Ok(lines)
+    Ok(out)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // The old format's keys, in the order they are written, found again in the Lua lines.
+    #[test]
+    fn every_theme_has_the_same_look_in_both_languages() {
+        for k in list().unwrap() {
+            let mut t = stock(&k).unwrap();
+            for speed in [json!(0), json!(2.5)] {
+                t["speed"] = speed;
+                let (conf, lua) = (
+                    fragment(&t, Dialect::Conf).unwrap(),
+                    fragment(&t, Dialect::Lua).unwrap(),
+                );
+                assert_eq!(conf.lines().count(), lua.lines().count(), "{k}");
+                for (old, new) in conf.lines().zip(lua.lines()) {
+                    let (key, value) = old.split_once(" = ").unwrap();
+                    match key {
+                        "bezier" => assert!(new.starts_with("hl.curve(\"hytheme\""), "{new}"),
+                        "animation" => {
+                            let leaf = value.split(',').next().unwrap();
+                            assert!(
+                                new.starts_with(&format!("hl.animation({{ leaf = {leaf:?}")),
+                                "{new}"
+                            )
+                        }
+                        _ => {
+                            let path: String = key
+                                .split([':', '.'])
+                                .map(|part| format!("{{ {part} = "))
+                                .collect();
+                            assert!(
+                                new.starts_with(&format!("hl.config({path}")),
+                                "{old} / {new}"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn a_generation_from_an_older_version_gets_the_missing_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("theme.json"),
+            r#"{"name":"Old","rounding":7,"gone":1}"#,
+        )
+        .unwrap();
+        let t = saved(dir.path()).unwrap();
+        assert_eq!(t["rounding"], 7);
+        validate(&t).unwrap();
+    }
 }

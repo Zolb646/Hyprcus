@@ -178,11 +178,30 @@ fn active() -> Result<String> {
 fn sandbox() -> Result<()> {
     let tmp = tempfile::Builder::new().prefix("hyprcus-").tempdir()?;
     let p = tmp.path();
-    let config = p.join("hyprland.conf");
-    fs::write(
-        &config,
-        "monitor = ,preferred,auto,1\nxwayland:enabled = false\nmisc:disable_hyprland_logo = true\nexec-once = \"$HC_BIN\" gallery\nbind = SUPER, U, exec, \"$HC_BIN\" gallery\nbind = SUPER SHIFT, Escape, exit,\n",
-    )?;
+    let (name, text) = match session::installed_dialect() {
+        model::Dialect::Conf => (
+            "hyprland.conf",
+            r#"monitor = ,preferred,auto,1
+xwayland:enabled = false
+misc:disable_hyprland_logo = true
+exec-once = "$HC_BIN" gallery
+bind = SUPER, U, exec, "$HC_BIN" gallery
+bind = SUPER SHIFT, Escape, exit,
+"#,
+        ),
+        model::Dialect::Lua => (
+            "hyprland.lua",
+            r#"local gallery = '"$HC_BIN" gallery'
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+hl.config({ xwayland = { enabled = false }, misc = { disable_hyprland_logo = true } })
+hl.on("hyprland.start", function() hl.exec_cmd(gallery) end)
+hl.bind("SUPER + U", hl.dsp.exec_cmd(gallery))
+hl.bind("SUPER + SHIFT + Escape", hl.dsp.exit())
+"#,
+        ),
+    };
+    let config = p.join(name);
+    fs::write(&config, text)?;
     let result = Command::new("dbus-run-session")
         .args(["--", "Hyprland", "-c"])
         .arg(config)
@@ -317,13 +336,7 @@ fn main() -> Result<()> {
                 _ => "apps",
             };
             let dir = session::current()?.context("Apply a theme first")?;
-            let pid = fs::read_to_string(dir.join("pid"))?.parse::<u32>()?;
-            ensure!(
-                fs::read(format!("/proc/{pid}/cmdline"))?
-                    .split(|b| *b == 0)
-                    .any(|a| a == dir.join("shell.qml").as_os_str().as_encoded_bytes()),
-                "Run hytheme resume first"
-            );
+            let pid = session::shell(&dir).context("Run hytheme resume first")?;
             return Err(quickshell()
                 .args(["ipc", "--pid", &pid.to_string(), "call", "island", method])
                 .exec()
@@ -379,26 +392,35 @@ fn main() -> Result<()> {
             } else {
                 session::check()?;
                 ensure!(
-                    Command::new("qs").arg("--version").status()?.success(),
+                    quickshell()
+                        .arg("--version")
+                        .status()
+                        .is_ok_and(|s| s.success()),
                     "Missing Quickshell"
                 );
+                let errors = session::ipc("/configerrors")?;
+                if !errors.is_empty() {
+                    println!("Your Hyprland config has errors:\n{errors}")
+                }
                 model::list()?
             };
             let temp = tempfile::tempdir()?;
+            let dialect = session::dialect();
+            let file = temp.path().join(dialect.file());
             for k in keys {
                 let t = model::load(&k)?;
-                let file = temp.path().join("hypr.conf");
-                fs::write(&file, model::fragment(&t)?)?;
+                fs::write(&file, model::fragment(&t, dialect)?)?;
                 session::verify(&file)?;
                 println!("{k} OK")
             }
             // A sandbox has its own config, so the hint only fits the real session.
             if matches!(cmd, Doctor)
                 && data() == home().join(".local/share/hytheme")
-                && !session::starts_at_login(&session::hypr_dir())
+                && !session::starts_at_login(&session::hypr_dir(), dialect)
             {
                 println!(
-                    "Not started at login. Add this line to your Hyprland config:\n  exec-once = ~/.local/bin/hytheme resume"
+                    "Not started at login. Add this line to your Hyprland config:\n  {}",
+                    session::login_line(dialect)
                 )
             }
         }
