@@ -8,6 +8,8 @@ use std::{
     thread::sleep,
     time::Duration,
 };
+// The theme on screen and the ones `rollback` can still go back to.
+const KEEP: usize = 6;
 #[derive(Serialize, Deserialize, Default)]
 struct State {
     stack: Vec<PathBuf>,
@@ -191,6 +193,25 @@ fn gone(dir: &Path) -> bool {
     }
     false
 }
+/// Delete the generations `rollback` can no longer reach. Only folders this program made are
+/// touched, and none whose shell still runs.
+fn sweep(stack: &[PathBuf]) {
+    let kept: Vec<_> = stack.iter().flat_map(|p| p.canonicalize()).collect();
+    for entry in fs::read_dir(data()).into_iter().flatten().flatten() {
+        let dir = entry.path();
+        if !entry.file_name().to_string_lossy().starts_with("gen-")
+            || !["shell.qml", "theme.json", "id"]
+                .iter()
+                .all(|f| dir.join(f).is_file())
+            || dir.canonicalize().map_or(true, |p| kept.contains(&p))
+        {
+            continue;
+        }
+        if gone(&dir) {
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+}
 fn namespace(dir: &Path) -> String {
     format!("hyprcus-{}", dir.file_name().unwrap().to_string_lossy())
 }
@@ -365,6 +386,7 @@ pub fn switch(
                 .save(p.join("wall.png"))?
         }
         s.stack.push(p.into());
+        s.stack.drain(..s.stack.len().saturating_sub(KEEP));
         made = Some(temp)
     } else {
         match action {
@@ -419,6 +441,7 @@ pub fn switch(
     if let Some(p) = old {
         stop(&p)
     }
+    sweep(&s.stack);
     if let Err(err) = sync::refresh(target.map(|p| p.as_path()), false) {
         eprintln!("App sync skipped: {err}")
     }

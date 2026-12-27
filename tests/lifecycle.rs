@@ -272,3 +272,49 @@ fn a_shell_that_does_not_start_brings_the_old_theme_back() {
         "{log:?}"
     );
 }
+#[test]
+fn old_generations_are_removed_and_undo_still_works() {
+    let rig = Rig::new("0.53.3", "");
+    fs::create_dir_all(rig.path("data")).unwrap();
+    // Left by a version that kept everything: listed ones and forgotten ones.
+    let listed: Vec<PathBuf> = (0..12)
+        .map(|i| rig.path(&format!("data/gen-old{i:02}")))
+        .collect();
+    let forgotten = rig.path("data/gen-forgotten");
+    for dir in listed.iter().chain([&forgotten]) {
+        fs::create_dir_all(dir).unwrap();
+        for (name, text) in [
+            ("id", "stillwater"),
+            ("theme.json", "{}"),
+            ("shell.qml", ""),
+        ] {
+            fs::write(dir.join(name), text).unwrap();
+        }
+    }
+    // The user's own things in the same folder, one of them with a similar name.
+    fs::create_dir_all(rig.path("data/gen-notes")).unwrap();
+    fs::write(rig.path("data/gen-notes/todo.txt"), "mine").unwrap();
+    fs::write(rig.path("data/island-level"), "mine").unwrap();
+    fs::write(
+        rig.path("data/session.json"),
+        serde_json::json!({ "stack": listed }).to_string(),
+    )
+    .unwrap();
+    rig.ok(&["apply", "stillwater"]);
+    rig.ok(&["apply", "almond-blossom"]);
+    let stack = rig.stack();
+    assert_eq!(stack.len(), 6, "{stack:?}");
+    assert!(stack.iter().all(|p| p.is_dir()));
+    assert!(!forgotten.exists());
+    assert!(!listed[0].exists());
+    assert_eq!(
+        fs::read_to_string(rig.path("data/gen-notes/todo.txt")).unwrap(),
+        "mine"
+    );
+    assert!(rig.path("data/island-level").exists());
+    rig.ok(&["rollback"]);
+    assert_eq!(rig.ok(&["current"]), "stillwater");
+    // The undone copy has no way back, so it goes too.
+    assert!(!stack[5].exists());
+    assert_eq!(rig.stack().len(), 5);
+}
