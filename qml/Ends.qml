@@ -180,7 +180,8 @@ Item {
                     readonly property string name:DesktopEntries.applications.values.length?DesktopEntries.heuristicLookup(start.front?.appId??"")?.icon??"":""
                     visible:ends.vertical&&!!source.toString()
                     anchors.horizontalCenter:parent.horizontalCenter;y:10
-                    implicitSize:24;asynchronous:true
+                    // Loaded on the main thread like every other app icon: Qt's icon lookup is not safe from two threads.
+                    implicitSize:24
                     source:name.startsWith("/")?"file://"+name:name?Quickshell.iconPath(name,true):""
                 }
                 Sign {
