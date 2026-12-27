@@ -8,8 +8,11 @@ Column {
     required property var shell
     required property date now
     required property string output
+    // False on the monitors that only carry the wallpaper.
+    property bool here: true
     readonly property string kind: shell.t.desktop
-    readonly property bool wanted: kind!=="none"&&(kind!=="media"||!!shell.player)
+    readonly property bool wanted: here&&kind!=="none"&&(kind!=="media"||!!shell.player)
+    onWantedChanged:if(wanted)look.running=true
     // Null until the first look, so it never flashes over another widget.
     property var others: null
     readonly property var spot: {

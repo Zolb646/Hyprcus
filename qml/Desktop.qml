@@ -256,11 +256,8 @@ ShellRoot {
             exclusionMode:ExclusionMode.Ignore
             anchors {left:true;right:true;top:true;bottom:true}
             Backdrop {anchors.fill:parent;animate:root.t.speed>0}
-            Loader {
-                anchors.fill:parent
-                active:wallpaper.modelData.name===root.main?.name
-                sourceComponent:Component {Widget {shell:root;now:clock.date;output:wallpaper.modelData.name}}
-            }
+            // Placed by the widget itself, so nothing may size it: a Loader would stretch it over the screen.
+            Widget {shell:root;now:clock.date;output:wallpaper.modelData.name;here:wallpaper.modelData.name===root.main?.name}
         }
     }
     Variants {
