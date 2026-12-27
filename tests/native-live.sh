@@ -58,9 +58,22 @@ chmod +x "$fake/.local/bin/qs"
 if HOME="$fake" "$bin" apply "$b"; then exit 1; fi
 grep -q 'int: 31' <<<"$(hyprctl getoption decoration:rounding)"
 [[ $($bin current) == "$a" ]]
-# A new login has no shell and the on-disk config. Resume restores the last theme.
+# Hyprland drops the look when it reads its config again. The shell puts it back.
+hyprctl reload
+sleep 1
+grep -q 'int: 31' <<<"$(hyprctl getoption decoration:rounding)"
+# A shell that dies comes back by itself.
 dir=$(jq -r '.stack[-1]' "$HYTHEME_HOME/session.json")
-kill "$(cat "$dir/pid")"
+pid=$(cat "$dir/pid")
+kill -KILL "$pid"
+sleep 2
+[[ $(cat "$dir/pid") != "$pid" ]]
+grep -q 'hyprcus-.*-bar, pid: [0-9]' <<<"$(hyprctl layers)"
+# A new login has no shell and the on-disk config. Resume restores the last theme.
+pkill -f "hytheme keep $dir"
+pid=$(cat "$dir/pid")
+kill "$pid"
+while kill -0 "$pid" 2>/dev/null; do sleep .05; done
 hyprctl reload
 sleep 1.2
 if grep -q 'hyprcus-.*-bar, pid: [0-9]' <<<"$(hyprctl layers)"; then exit 1; fi

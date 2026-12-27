@@ -41,7 +41,10 @@ fn qs(path: &Path) -> Result<Command> {
     cmd.arg("-p")
         .arg(path)
         .env("HC_BIN", env::current_exe()?)
-        .env("HC_ROOT", root());
+        .env("HC_ROOT", root())
+        // Quickshell 0.2 leaves this in a shell it has restarted after a crash. Another shell
+        // started from there would take itself for the crashed one and quit.
+        .env_remove("__QUICKSHELL_CRASH_INFO_FD");
     Ok(cmd)
 }
 #[derive(Parser)]
@@ -78,6 +81,14 @@ enum Action {
     #[command(hide = true)]
     Place {
         pid: u32,
+    },
+    /// Give Hyprland the look of the theme again. The shell runs this after a config reload.
+    #[command(hide = true)]
+    Look,
+    /// Bring this shell back when it dies while its theme is in use.
+    #[command(hide = true)]
+    Keep {
+        dir: PathBuf,
     },
     Overview,
     Watch,
@@ -244,6 +255,8 @@ fn main() -> Result<()> {
             return Ok(());
         }
         Place { pid } => return session::place(*pid),
+        Look => return session::look(),
+        Keep { dir } => return session::keep(dir),
         Pictures => {
             let mut paths = std::collections::BTreeSet::new();
             for key in model::list()? {

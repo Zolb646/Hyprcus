@@ -3,10 +3,13 @@ use model::Dialect;
 use serde::{Deserialize, Serialize};
 use std::{
     io::{Read, Write},
-    os::unix::net::UnixStream,
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::net::UnixStream,
+    },
     process::Stdio,
     thread::sleep,
-    time::Duration,
+    time::{Duration, Instant},
 };
 // The theme on screen and the ones `rollback` can still go back to.
 const KEEP: usize = 6;
@@ -23,6 +26,16 @@ fn state() -> Result<State> {
     // A generation whose folder was deleted by hand cannot be shown again.
     s.stack.retain(|p| p.join("theme.json").is_file());
     Ok(s)
+}
+/// One change at a time. The lock is held until the returned file is dropped.
+fn lock() -> Result<fs::File> {
+    fs::create_dir_all(data())?;
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data().join("session.lock"))?;
+    file.lock()?;
+    Ok(file)
 }
 pub fn current() -> Result<Option<PathBuf>> {
     Ok(state()?.stack.pop())
@@ -210,13 +223,20 @@ fn undress() -> Result<()> {
     sleep(Duration::from_millis(220));
     Ok(())
 }
-/// The process of a generation's shell while it runs.
+/// Dress the desktop again. Hyprland drops the look of the theme when it reads its config anew.
+pub fn look() -> Result<()> {
+    let _lock = lock()?;
+    current()?.map_or(Ok(()), |dir| dress(&dir))
+}
+/// The process of a generation's shell while it runs. Its environment tells, because after a
+/// crash Quickshell goes on as the same process without its arguments.
 pub fn shell(dir: &Path) -> Option<u32> {
     let pid = fs::read_to_string(dir.join("pid")).ok()?.parse().ok()?;
-    fs::read(format!("/proc/{pid}/cmdline"))
+    let name = format!("HC_NS={}", namespace(dir));
+    fs::read(format!("/proc/{pid}/environ"))
         .ok()?
         .split(|c| *c == 0)
-        .any(|a| a == dir.join("shell.qml").as_os_str().as_encoded_bytes())
+        .any(|v| v == name.as_bytes())
         .then_some(pid)
 }
 fn stop(dir: &Path) {
@@ -278,17 +298,21 @@ fn own_scope(cmd: Command) -> Command {
         .arg(cmd.get_program())
         .args(cmd.get_args());
     for (k, v) in cmd.get_envs() {
-        if let Some(v) = v {
-            run.env(k, v);
-        }
+        match v {
+            Some(v) => run.env(k, v),
+            None => run.env_remove(k),
+        };
     }
     run
 }
-// Hyprland keeps listing a layer whose client is gone, with pid -1, until it has faded out.
+/// Whether a living process shows a layer of this name. Hyprland lists the layers of a shell that
+/// has died for a moment longer.
 fn shown(layers: &str, name: &str) -> bool {
     layers
         .lines()
-        .any(|l| l.contains(name) && !l.contains("pid: -1"))
+        .filter(|l| l.contains(name))
+        .filter_map(|l| l.rsplit("pid: ").next()?.trim().parse::<u32>().ok())
+        .any(|pid| fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| !line.is_empty()))
 }
 /// A shell reads its own copy of the QML files, so an update never changes one that runs.
 fn furnish(dir: &Path) -> Result<()> {
@@ -325,6 +349,8 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
             Ok(())
         });
     }
+    // A shell that is brought back would inherit these from the one that died.
+    launch.env_remove("HC_PREVIOUS").env_remove("HC_SAME");
     if let Some(old) = previous {
         launch.env("HC_PREVIOUS", old.join("wall.png"));
         launch.env(
@@ -369,6 +395,72 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     }
     ready
 }
+/// Sleep until a process has ended.
+fn outlive(pid: u32) -> Result<()> {
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+    if fd < 0 {
+        let error = std::io::Error::last_os_error();
+        // It has ended already.
+        ensure!(error.raw_os_error() == Some(libc::ESRCH), error);
+        return Ok(());
+    }
+    let fd = unsafe { OwnedFd::from_raw_fd(fd as i32) };
+    let mut end = libc::pollfd {
+        fd: fd.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    while unsafe { libc::poll(&mut end, 1, -1) } < 0 {
+        let error = std::io::Error::last_os_error();
+        ensure!(error.kind() == std::io::ErrorKind::Interrupted, error);
+    }
+    Ok(())
+}
+/// Bring the shell of a generation back when it dies while its theme is in use. Quickshell does
+/// that only after a crash, and not for one in its first ten seconds.
+pub fn keep(dir: &Path) -> Result<()> {
+    let program = env::var_os("HC_BIN").context("Only the shell starts its keeper")?;
+    // One keeper is enough. A shell that restarted itself asks for another.
+    let own = fs::File::open(dir.join("id"))?;
+    if own.try_lock().is_err() {
+        return Ok(());
+    }
+    let mut deaths = 0;
+    loop {
+        let start = Instant::now();
+        if let Some(pid) = shell(dir) {
+            outlive(pid)?;
+        }
+        if !dir.exists() {
+            return Ok(());
+        }
+        // A switch may have ended it. Once that is done, the session names another theme.
+        let turn = lock()?;
+        if current()?.is_none_or(|now| namespace(&now) != namespace(dir)) {
+            return Ok(());
+        }
+        // Without Hyprland the session is over.
+        check()?;
+        if shell(dir).is_some() {
+            continue;
+        }
+        drop(turn);
+        deaths = if start.elapsed() < Duration::from_secs(60) {
+            deaths + 1
+        } else {
+            1
+        };
+        if deaths > 3 {
+            ipc(
+                "/notify 3 15000 0 Hyprcus has stopped because its shell keeps closing. Run hytheme resume to see why.",
+            )?;
+            return Ok(());
+        }
+        // The program on disk may be newer than this process, so it does the work. A start that
+        // fails counts as one more death.
+        let _ = Command::new(&program).arg("resume").status();
+    }
+}
 // Optional user-managed integration. Never run it in a preview session.
 fn sync_panels() {
     if data() != home().join(".local/share/hytheme")
@@ -392,12 +484,7 @@ pub fn switch(
     new: Option<(&str, V)>,
     expected: Option<&PathBuf>,
 ) -> Result<Option<PathBuf>> {
-    fs::create_dir_all(data())?;
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(data().join("session.lock"))?;
-    lock.lock()?;
+    let _lock = lock()?;
     let mut s = state()?;
     let old = s.stack.last().cloned();
     if expected.is_some() && expected != old.as_ref() {

@@ -74,6 +74,13 @@ ShellRoot {
     // A Hyprland whose config is Lua takes its orders in Lua too. Every order goes through here.
     readonly property bool lua: Quickshell.env("HC_LUA")==="1"
     function visit(space) {Hyprland.dispatch(lua?`hl.dsp.focus({ workspace = ${space} })`:`workspace ${space}`)}
+    // Hyprland drops the look of the theme when it reads its config again.
+    Connections {
+        target:Hyprland
+        function onRawEvent(event) {if(event.name==="configreloaded")root.run([root.bin,"look"])}
+    }
+    // Quickshell does not come back by itself from every crash.
+    Component.onCompleted:run([bin,"keep",Quickshell.shellDir])
     function run(args) { Quickshell.execDetached(args) }
     // Lives here, not in the picker: closing the picker must not kill a half-done switch.
     readonly property bool applying: applyJob.running

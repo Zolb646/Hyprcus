@@ -38,19 +38,31 @@ impl Rig {
             fs::create_dir_all(p.join(dir)).unwrap();
         }
         fs::create_dir_all(&hypr).unwrap();
-        // The shell: it shows its two layers until it is told to stop.
+        // The shell: it shows its two layers until it is told to stop. After a crash (here USR1)
+        // Quickshell runs on as the same process without its arguments. Like the real shell it
+        // asks for a keeper. With the file `crash` every shell dies soon after it came up.
         script(
             &p.join("bin/qs"),
             &format!(
-                "dir=$(dirname \"$2\")\n[ -e {0}/broken ] && {{ echo no display; exit 1; }}\n\
-                 echo \"HC_LUA=$HC_LUA\"\n: >{0}/layers/$HC_NS\ntrap 'rm -f {0}/layers/$HC_NS; exit 0' TERM\n\
-                 while [ -d \"$dir\" ]; do sleep .05; done\n",
+                "dir=$(dirname \"${{2:-$HC_WALL}}\")\n[ -e {0}/broken ] && {{ echo no display; exit 1; }}\n\
+                 [ -n \"$2\" ] && [ -n \"$__QUICKSHELL_CRASH_INFO_FD\" ] && {{ echo Cannot restart.; exit 1; }}\n\
+                 echo \"HC_LUA=$HC_LUA\"\necho \"before: $HC_PREVIOUS\"\necho $$ >{0}/layers/$HC_NS\necho $$ >>{0}/starts\n\
+                 setsid \"$HC_BIN\" keep \"$dir\" </dev/null >/dev/null 2>&1 &\n\
+                 trap 'rm -f {0}/layers/$HC_NS; exit 0' TERM\ntrap 'export __QUICKSHELL_CRASH_INFO_FD=9; exec \"$0\"' USR1\n\
+                 while [ -d \"$dir\" ]; do sleep .05; [ -e {0}/crash ] && {{ sleep .3; exit 1; }}; done\n",
                 p.display()
             ),
         );
         script(&p.join("bin/Hyprland"), "echo config ok\n");
-        // Without systemd-run the shell is started directly.
-        script(&p.join("bin/systemd-run"), "exit 1\n");
+        // Where systemd runs, the shell gets a scope of its own. Elsewhere it is started directly.
+        script(
+            &p.join("bin/systemd-run"),
+            if provider == "lua" {
+                "while [ \"$1\" != -- ] && [ \"$1\" != true ]; do shift; done\n[ \"$1\" = -- ] && shift\nexec \"$@\"\n"
+            } else {
+                "exit 1\n"
+            },
+        );
         let desk = Arc::new(Mutex::new(Desk::default()));
         let socket = UnixListener::bind(hypr.join(".socket.sock")).unwrap();
         let (state, layers) = (desk.clone(), p.join("layers"));
@@ -77,7 +89,10 @@ impl Rig {
                         .flatten()
                         .map(|f| {
                             let ns = f.file_name().into_string().unwrap();
-                            format!("namespace: {ns}-bar, pid: 1\nnamespace: {ns}-wall, pid: 1\n")
+                            // Right after its client died, a layer is still listed as before.
+                            let pid = fs::read_to_string(f.path()).unwrap_or_default();
+                            let pid = pid.trim();
+                            format!("namespace: {ns}-bar, pid: {pid}\nnamespace: {ns}-wall, pid: {pid}\n")
                         })
                         .collect(),
                     _ if desk.refuse => {
@@ -140,6 +155,15 @@ impl Rig {
         dirs.sort();
         dirs
     }
+    /// The process recorded for the theme on screen.
+    fn shell(&self) -> String {
+        fs::read_to_string(self.stack().pop().unwrap().join("pid")).unwrap_or_default()
+    }
+    /// How many shells have come up so far.
+    fn starts(&self) -> usize {
+        let list = fs::read_to_string(self.path("starts")).unwrap_or_default();
+        list.lines().count()
+    }
     fn take_log(&self) -> Vec<String> {
         std::mem::take(&mut self.desk.lock().unwrap().log)
     }
@@ -174,7 +198,10 @@ fn each_hyprland_gets_the_commands_it_understands() {
         let (evals, keywords) = (sent(&log, "/eval "), sent(&log, "/keyword source "));
         let told = fs::read_to_string(rig.stack()[0].join("shell.log")).unwrap();
         let word = if provider == "lua" { "1" } else { "0" };
-        assert_eq!(told.trim(), format!("HC_LUA={word}"), "{version}");
+        assert!(
+            told.starts_with(&format!("HC_LUA={word}\n")),
+            "{version}: {told}"
+        );
         if provider == "lua" {
             assert!(keywords.is_empty(), "{version}: {keywords:?}");
             let last = evals.last().unwrap();
@@ -367,4 +394,112 @@ fn a_file_dialog_that_was_closed_is_not_waited_for() {
     rig.ok(&["place", &dialog.id().to_string()]);
     assert!(start.elapsed() < Duration::from_secs(1));
     assert!(sent(&rig.take_log(), "/dispatch").is_empty());
+}
+
+/// Whether a process runs. A dead one that nobody has collected yet has no command line.
+fn alive(pid: &str) -> bool {
+    pid.parse::<u32>().is_ok()
+        && fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| !line.is_empty())
+}
+fn signal(pid: &str, name: &str) {
+    let sent = Command::new("kill").args(["-s", name, pid]).status();
+    assert!(sent.unwrap().success());
+}
+/// Wait for something another process does.
+fn soon(mut done: impl FnMut() -> bool) -> bool {
+    let start = Instant::now();
+    while !done() {
+        if start.elapsed() > Duration::from_secs(10) {
+            return false;
+        }
+        sleep(Duration::from_millis(20));
+    }
+    true
+}
+#[test]
+fn the_look_comes_back_after_a_config_reload() {
+    for (version, provider, order) in [
+        ("0.53.3", "", "/keyword source "),
+        ("0.57.2", "lua", "/eval "),
+    ] {
+        let rig = Rig::new(version, provider);
+        // Without a theme there is nothing to put back.
+        rig.ok(&["look"]);
+        assert!(sent(&rig.take_log(), order).is_empty(), "{version}");
+        rig.ok(&["apply", "stillwater"]);
+        rig.take_log();
+        rig.ok(&["look"]);
+        let log = rig.take_log();
+        assert_eq!(sent(&log, order).len(), 1, "{version}: {log:?}");
+        // Another reload would announce itself and ask for the look again, without end.
+        assert!(sent(&log, "/reload").is_empty(), "{version}: {log:?}");
+        rig.ok(&["reset"]);
+        rig.take_log();
+        rig.ok(&["look"]);
+        assert!(sent(&rig.take_log(), order).is_empty(), "{version}");
+    }
+}
+#[test]
+fn a_shell_that_restarted_itself_is_still_known() {
+    for (version, provider) in [("0.53.3", ""), ("0.57.2", "lua")] {
+        let rig = Rig::new(version, provider);
+        rig.ok(&["apply", "stillwater"]);
+        let pid = rig.shell();
+        signal(&pid, "USR1");
+        let arguments = || fs::read_to_string(format!("/proc/{pid}/cmdline")).unwrap();
+        assert!(soon(|| !arguments().contains("shell.qml")));
+        // A theme picked on the island is applied with the environment of that shell.
+        let environment = fs::read_to_string(format!("/proc/{pid}/environ")).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_hytheme"))
+            .args(["apply", "almond-blossom"])
+            .env_clear()
+            .envs(environment.split('\0').filter_map(|v| v.split_once('=')))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{version}: {said}");
+        assert!(soon(|| !alive(&pid)), "{version}: two shells run at once");
+    }
+}
+#[test]
+fn a_dead_shell_comes_back_until_its_theme_is_left() {
+    let rig = Rig::new("0.57.2", "lua");
+    rig.ok(&["apply", "stillwater"]);
+    rig.ok(&["apply", "almond-blossom"]);
+    let log = rig.stack().pop().unwrap().join("shell.log");
+    let told = || fs::read_to_string(&log).unwrap();
+    assert!(told().contains("wall.png"));
+    for round in 0..2 {
+        let pid = rig.shell();
+        signal(&pid, "KILL");
+        let back = soon(|| rig.shell() != pid && alive(&rig.shell()));
+        let log = || rig.desk.lock().unwrap().log.join(" | ");
+        assert!(back, "round {round}, {} starts: {}", rig.starts(), log());
+        // It does not play the change from the theme before it once more.
+        assert!(soon(|| told().contains("before: \n")), "{}", told());
+    }
+    let pid = rig.shell();
+    rig.ok(&["reset"]);
+    assert!(soon(|| !alive(&pid)));
+    sleep(Duration::from_millis(400));
+    assert_eq!(rig.starts(), 4);
+}
+#[test]
+fn a_shell_that_keeps_dying_is_given_up() {
+    // One dies soon after it came up, the other never comes up again.
+    for (fault, starts) in [("crash", 4), ("broken", 1)] {
+        let rig = Rig::new("0.57.2", "lua");
+        rig.ok(&["apply", "stillwater"]);
+        fs::write(rig.path(fault), "").unwrap();
+        signal(&rig.shell(), "KILL");
+        // There is no bar left that could tell the user, so Hyprland does.
+        let told = || !sent(&rig.desk.lock().unwrap().log, "/notify ").is_empty();
+        assert!(soon(told), "{fault}");
+        sleep(Duration::from_millis(400));
+        assert_eq!(rig.starts(), starts, "{fault}");
+        assert!(!alive(&rig.shell()), "{fault}");
+        fs::remove_file(rig.path(fault)).unwrap();
+        rig.ok(&["resume"]);
+        assert!(alive(&rig.shell()), "{fault}");
+    }
 }
