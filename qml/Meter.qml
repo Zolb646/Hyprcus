@@ -3,6 +3,8 @@ import Quickshell.Services.Pipewire
 
 // Bars that follow what the output really plays: the newest level enters in the middle and moves outward.
 // Loaded separately so a Quickshell build without peak monitoring only loses the bars.
+// The bars step instead of gliding: a glide repaints at the screen's full rate for as long as music plays,
+// and on a monitor wired to a second graphics card every repaint is copied between the cards.
 Row {
     id: meter
     property var node
@@ -35,7 +37,6 @@ Row {
             Rectangle {
                 anchors.centerIn:parent;width:3;radius:1.5;color:meter.tint
                 height:3+(meter.tall-3)*Math.min(1,(meter.levels[parent.away]??0)*(1-.4*parent.away/Math.max(1,meter.middle)))
-                Behavior on height {NumberAnimation {duration:80}}
             }
         }
     }
