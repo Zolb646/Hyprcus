@@ -111,6 +111,8 @@ Optional: `hytheme sync` registers a **Hyprcus Desktop** palette for T3 Code, Ze
 
 Sync runs after successful switches including preview and rollback, separately from the compositor transaction. A failed app update does not roll back the desktop. Hyprcus skips externally modified files. Reset removes unchanged generated files or restores the initial matching copy. The snapshots live in `~/.local/share/hytheme/app-sync`. Sandboxes cannot register integrations.
 
+The same sync writes the active colors to `~/.local/share/hytheme/colors.json` for your own widgets and scripts: `name`, `appearance` (`dark` or `light`), `background`, `card`, `surface`, `border`, `text`, `muted`, `accent`, `onAccent` and `focus`, each as `#rrggbb`. Read it instead of copying colors by hand, and keep your own defaults for when the file is missing: reset removes it.
+
 
 Quickshell draws a wallpaper on the background layer. Existing wallpaper services may cover it. The shell handles workspace navigation, app search, quick controls, a media panel, desktop widgets. The desktop widget moves away from widgets other programs draw, and hides when no spot is free. Optional helpers include wpctl, brightnessctl, playerctl, swaync-client and makoctl. It leaves the notification bus to the installed daemon. Hardware key events outside the shell do not generate its OSD.
 

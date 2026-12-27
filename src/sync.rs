@@ -233,6 +233,11 @@ fn documents(t: &V) -> Result<Vec<(PathBuf, V)>> {
             data().join("chrome/manifest.json"),
             json!({"manifest_version":3,"version":"1.0","name":name,"theme":{"colors":{"frame":rgb(bg)?,"toolbar":rgb(surface)?,"tab_text":rgb(fg)?,"bookmark_text":rgb(fg)?,"ntp_background":rgb(bg)?,"ntp_text":rgb(fg)?,"ntp_link":rgb(accent)?}}}),
         ),
+        // The same shades for the user's own widgets and scripts, at a path that never moves.
+        (
+            data().join("colors.json"),
+            json!({"name":t["name"],"appearance":appearance,"background":bg,"card":shades["surface"],"surface":surface,"border":shades["border"],"text":fg,"muted":quiet,"accent":accent,"onAccent":shades["accentForeground"],"focus":focus}),
+        ),
     ])
 }
 pub fn refresh(dir: Option<&Path>, register: bool) -> Result<()> {
@@ -432,6 +437,14 @@ mod tests {
                 );
             }
             assert_eq!(docs[2].1["type"], appearance);
+            let own = &docs[5].1;
+            assert_eq!(own["appearance"], appearance);
+            let rgb = |k: &str| {
+                let n = u32::from_str_radix(&own[k].as_str().unwrap()[1..], 16).unwrap();
+                [(n >> 16) as u8, (n >> 8) as u8, n as u8]
+            };
+            assert!(color::contrast(rgb("onAccent"), rgb("accent")) >= 4.5);
+            assert!(color::contrast(rgb("muted"), rgb("surface")) >= 4.5);
             assert_eq!(docs[3].1["contributes"]["themes"][0]["uiTheme"], ui);
         }
     }
