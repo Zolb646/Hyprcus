@@ -6,10 +6,14 @@ use std::{
     process::{Command, Output},
 };
 
+mod common;
+
 const CHECKOUT: &str = env!("CARGO_MANIFEST_DIR");
 const PROGRAM: &str = "home/.local/bin/hytheme";
 const FILES: &str = "home/.local/share/hyprcus";
 const ENTRY: &str = "home/.local/share/applications/io.github.Zolb646.Hyprcus.desktop";
+// Most tests only look at where things go, so a script that notes its orders will do.
+const BUILT: &str = "echo \"$*\" >>\"$HOME/orders\"\n";
 
 struct Home(tempfile::TempDir);
 impl Home {
@@ -20,8 +24,7 @@ impl Home {
             "mkdir -p \"$CARGO_TARGET_DIR/release\"\n\
              cp \"${0%/*}/built\" \"$CARGO_TARGET_DIR/release/hytheme\"\n",
         );
-        // Most tests only look at where things go, so a script that notes its orders will do.
-        home.tool("built", "echo \"$*\" >>\"$HOME/orders\"\n");
+        home.tool("built", BUILT);
         home
     }
     fn path(&self, p: &str) -> PathBuf {
@@ -34,8 +37,12 @@ impl Home {
         path
     }
     fn tool(&self, name: &str, body: &str) {
-        let path = self.write(&format!("tools/{name}"), &format!("#!/bin/sh\n{body}"));
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        self.program(&format!("tools/{name}"), body);
+    }
+    fn program(&self, p: &str, body: &str) {
+        let path = self.path(p);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        common::script(&path, body);
     }
     fn command(&self, program: impl AsRef<Path>) -> Command {
         let mut cmd = Command::new(program.as_ref());
@@ -215,7 +222,7 @@ fn uninstalling_keeps_the_users_own_themes() {
     installed(&home);
     let mine = home.write("home/.local/share/hytheme/themes/mine/theme.json", "{}");
     // On a running desktop the theme comes off first. While that fails nothing is removed.
-    home.write(PROGRAM, "#!/bin/sh\nexit 1\n");
+    home.program(PROGRAM, "exit 1\n");
     let live = |home: &Home| {
         home.uninstall()
             .env("HYPRLAND_INSTANCE_SIGNATURE", "test")
@@ -224,7 +231,7 @@ fn uninstalling_keeps_the_users_own_themes() {
     };
     assert!(!live(&home).status.success());
     assert!(home.path(PROGRAM).is_file() && home.path(FILES).is_dir());
-    fs::copy(home.path("tools/built"), home.path(PROGRAM)).unwrap();
+    home.program(PROGRAM, BUILT);
     let said = good(live(&home));
     let orders = fs::read_to_string(home.path("home/orders")).unwrap();
     assert_eq!(orders.trim(), "reset");

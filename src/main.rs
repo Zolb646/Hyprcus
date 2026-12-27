@@ -285,6 +285,11 @@ hl.bind("SUPER + SHIFT + Escape", hl.dsp.exit())
 fn main() -> Result<()> {
     use Action::*;
     let cmd = Cli::parse().cmd.unwrap_or(Gallery);
+    // The shell works in the home folder, where a relative path would lead somewhere else.
+    ensure!(
+        data().is_absolute(),
+        "HYTHEME_HOME has to be an absolute path"
+    );
     match &cmd {
         Watch => return schedule::watch(),
         Schedule {

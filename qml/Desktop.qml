@@ -139,7 +139,7 @@ ShellRoot {
         switch(k) {
         case "apps": show("apps"); break
         case "files": run(["xdg-open",Quickshell.env("HOME")]); break
-        case "terminal": run([Quickshell.env("HC_BIN"),"launch","foot"]); break
+        case "terminal": run([Quickshell.env("HC_BIN"),"launch","terminal"]); break
         case "next": run([Quickshell.env("HC_BIN"),"next"]); break
         case "appearance": show("overview"); break
         case "alerts": run(["swaync-client","-t"]); break

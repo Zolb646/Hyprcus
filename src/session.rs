@@ -101,11 +101,14 @@ pub fn login_line(dialect: Dialect) -> String {
         }
     }
 }
-type Version = (u32, u32);
-// "Hyprland 0.57.2 built from branch ..."
-fn version(text: &str) -> Option<Version> {
-    let mut n = text.split_whitespace().nth(1)?.split('.');
-    Some((n.next()?.parse().ok()?, n.next()?.parse().ok()?))
+pub type Version = (u32, u32);
+/// The version in "Hyprland 0.57.2 built from branch ..." or "foot version: 1.29.0 +pgo ...".
+/// Words further on may be numbers of something else.
+pub fn version(text: &str) -> Option<Version> {
+    text.split_whitespace().take(3).find_map(|word| {
+        let mut n = word.split('.');
+        Some((n.next()?.parse().ok()?, n.next()?.parse().ok()?))
+    })
 }
 fn installed() -> Option<Version> {
     let out = Command::new("Hyprland").arg("--version").output().ok()?;
@@ -370,6 +373,8 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
         );
     }
     let mut proc = launch
+        // Programs opened from the dock and the launcher start in the folder the shell works in.
+        .current_dir(home())
         .env("HC_NS", &tag)
         .env("HC_LUA", if dialect() == Dialect::Lua { "1" } else { "0" })
         .env("HC_KEY", fs::read_to_string(dir.join("id"))?)
@@ -637,6 +642,11 @@ fn versions_are_read_from_what_hyprland_prints() {
     assert_eq!(
         version("Hyprland 0.57.2 built from branch v0.57.2 at commit 11cbc6c5"),
         Some((0, 57))
+    );
+    assert_eq!(version("foot version: 1.25.0 +pgo +ime"), Some((1, 25)));
+    assert_eq!(
+        version("Hyprland, built from branch main (1.5 scale)"),
+        None
     );
     assert_eq!(version("config ok"), None);
     assert_eq!(version(""), None);

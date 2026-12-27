@@ -191,10 +191,7 @@ fn code_colors(shades: &V) -> V {
 fn documents(t: &V) -> Result<Vec<(PathBuf, V)>> {
     let p = t["palette"].as_array().context("Missing palette")?;
     let (bg, surface, fg, accent, focus) = (&p[0], &p[1], &p[2], &p[3], &p[4]);
-    let rgb = |v: &V| -> Result<[u8; 3]> {
-        let n = u32::from_str_radix(v.as_str().context("color")?.trim_start_matches('#'), 16)?;
-        Ok([(n >> 16) as u8, (n >> 8) as u8, n as u8])
-    };
+    let rgb = |v: &V| -> Result<[u8; 3]> { Ok(color::rgb(v.as_str().context("color")?)?) };
     let shades = t3_colors(rgb(bg)?, rgb(surface)?, rgb(fg)?, rgb(accent)?, rgb(focus)?);
     let keyword = code_color(rgb(accent)?, rgb(fg)?, rgb(bg)?);
     let string = code_color(rgb(focus)?, rgb(fg)?, rgb(bg)?);

@@ -48,7 +48,7 @@ Hover over active playback for transport buttons. Click the title to expand, mid
 
 ## Dependencies and scope
 
-Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Controls, Wayland and Hyprland 0.53.x. Sandbox uses dbus-run-session. Zenity supplies the native file and color dialogs. The integrated launcher uses Quickshell DesktopEntries. The terminal shortcut uses Foot. Wofi remains an optional external adapter. Install these separately using your distribution's packages.
+Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Controls, Wayland and Hyprland 0.53.x. Sandbox uses dbus-run-session. Zenity supplies the native file and color dialogs. The integrated launcher uses Quickshell DesktopEntries. The terminal button opens the terminal named in `$TERMINAL`, or else the first of Foot, Kitty, Ghostty and Alacritty that is installed. Wofi remains an optional external adapter. Install these separately using your distribution's packages.
 
 - Check distribution availability. The tested host is Ubuntu with Hyprland 0.53.3. Arch and Fedora are untested. Other versions are gated for live changes. Current Lua configurations need a separate backend, see [research](PLAN.md). Do not downgrade a working compositor to try this software.
 
@@ -107,7 +107,9 @@ For scripts, `hytheme chrome --prepare` registers just the Chrome manifest and p
 
 ### Application adapters
 
-The integrated launcher routes Foot, Kitty and Ghostty desktop entries through generated profiles. Existing terminals keep their original colors.
+Foot, Kitty, Ghostty and Alacritty open in the theme's colors when you start them from the launcher, from the dock or with `hytheme launch`. That covers the background, text, cursor, selection and the sixteen terminal colors. The font, key bindings and everything else stay as you set them, and no file of yours is changed. Terminals that are already open keep their colors.
+
+A key binding that runs a terminal directly opens it in your own colors. Bind `hytheme launch terminal` to get the theme's.
 
 Optional: `hytheme sync` registers a **Hyprcus Desktop** palette for T3 Code, Zed, VS Code (local color theme extension) and Chrome (theme manifest in `~/.local/share/hytheme/chrome`). Run once with a theme active. It creates files even for absent apps. Select the theme in each editor once. Chrome requires manual installation/reloading. Discord is unsupported. Updating the palette files does not guarantee that a running app will reload them.
 
@@ -118,10 +120,10 @@ Sync runs after successful switches including preview and rollback, separately f
 
 Quickshell draws a wallpaper on the background layer. Existing wallpaper services may cover it. The shell handles workspace navigation, app search, quick controls, a media panel, desktop widgets. The desktop widget moves away from widgets other programs draw, and hides when no spot is free. Optional helpers include wpctl, brightnessctl, playerctl, swaync-client and makoctl. It leaves the notification bus to the installed daemon. Hardware key events outside the shell do not generate its OSD.
 
-Adapters receive generated files in each generation. Use `hytheme launch foot`, `hytheme launch ghostty`, `hytheme launch kitty`, `hytheme launch wofi`, `hytheme launch rofi`, `hytheme launch fastfetch`, `hytheme launch waybar`, `hytheme launch swaync`, `hytheme launch gtk APP` or `hytheme launch qt APP`. Only launch one panel or notification daemon of each kind. GTK 3 and Qt Widgets styling is process-local. Single-instance apps, libadwaita and Qt Quick may ignore it. Icon and cursor settings apply to the shell or compatible child processes. Existing application processes do not automatically reload. `hytheme launch hyprlock` actually locks the session. Review the generated layout and confirm you have working authentication before use.
+Terminals get their colors as options on the command line. The other adapters receive generated files in each generation. Use `hytheme launch terminal`, `hytheme launch foot`, `hytheme launch kitty`, `hytheme launch ghostty`, `hytheme launch alacritty`, `hytheme launch wofi`, `hytheme launch rofi`, `hytheme launch fastfetch`, `hytheme launch waybar`, `hytheme launch swaync`, `hytheme launch gtk APP` or `hytheme launch qt APP`. Only launch one panel or notification daemon of each kind. GTK 3 and Qt Widgets styling is process-local. Single-instance apps, libadwaita and Qt Quick may ignore it. Icon and cursor settings apply to the shell or compatible child processes. Existing application processes do not automatically reload. `hytheme launch hyprlock` actually locks the session. Review the generated layout and confirm you have working authentication before use.
 
 ### Recovery
 
 Changes you apply to a theme, from the gallery or with `--set` and `--wallpaper`, are saved in `~/.local/share/hytheme/tweaks` and used whenever that theme is applied again. The theme itself is not edited. `--eco` and previews are not saved.
 
-Run `hytheme rollback` to restore the previous generation, or `hytheme reset` to return to the on-disk configuration. If the compositor is unhealthy, exit the watcher and restart the session without resume. The CLI writes state to `~/.local/share/hytheme` or HYTHEME_HOME. Each generation includes a private copy of the standard hypr/hyprland.conf when present. Includes and alternate config entry points are never rewritten or backed up. Generations can contain private data and accumulate until manually archived. Never upload the state directory. Export only reviewed presets. To uninstall, reset and remove the installed symlink and io.github.Zolb646.Hyprcus.desktop entry from your user applications directory.
+Run `hytheme rollback` to restore the previous generation, or `hytheme reset` to return to the on-disk configuration. If the compositor is unhealthy, exit the watcher and restart the session without resume. The CLI writes state to `~/.local/share/hytheme`, or to the absolute path in `HYTHEME_HOME`. Each generation includes a private copy of the standard hypr/hyprland.conf when present. Includes and alternate config entry points are never rewritten or backed up. Generations can contain private data and accumulate until manually archived. Never upload the state directory. Export only reviewed presets. To uninstall, reset and remove the installed symlink and io.github.Zolb646.Hyprcus.desktop entry from your user applications directory.

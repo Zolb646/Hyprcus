@@ -81,15 +81,82 @@ fn apart(a: f32, b: f32) -> f32 {
     d.min(360.0 - d)
 }
 
-/// Raises lightness until the color is readable on `bg`.
+/// Moves lightness away from `bg` until the color is readable on it.
 fn readable(mut x: Lch, bg: [u8; 3], ratio: f32) -> [u8; 3] {
+    // Above this luminance black stands out more than white.
+    let (step, end) = if luminance(bg) > 0.179 {
+        (-0.01, 0.0)
+    } else {
+        (0.01, 1.0)
+    };
     loop {
         let rgb = to_rgb(x);
-        if contrast(rgb, bg) >= ratio || x.l >= 1.0 {
+        if contrast(rgb, bg) >= ratio || x.l == end {
             return rgb;
         }
-        x.l += 0.01;
+        x.l = (x.l + step).clamp(0.0, 1.0);
     }
+}
+
+pub fn rgb(hex: &str) -> Result<[u8; 3], std::num::ParseIntError> {
+    let [_, r, g, b] = u32::from_str_radix(hex.trim_start_matches('#'), 16)?.to_be_bytes();
+    Ok([r, g, b])
+}
+
+/// The color itself where it can be read on `bg`, otherwise the nearest one that can.
+pub fn legible(c: [u8; 3], bg: [u8; 3]) -> [u8; 3] {
+    if contrast(c, bg) >= 4.5 {
+        c
+    } else {
+        readable(from_rgb(c), bg, 4.5)
+    }
+}
+
+/// The sixteen terminal colors of a theme. Programs rely on their names, so red stays red, and
+/// they print "white" on the background, so 7 and 15 are text on a light theme too.
+pub fn terminal([bg, raised, text, accent, second]: [[u8; 3]; 5]) -> [[u8; 3]; 16] {
+    let light = is_light(bg, text);
+    let fade = |part: f32| {
+        let c = std::array::from_fn(|i| {
+            let (from, to) = (f32::from(text[i]), f32::from(bg[i]));
+            (from + (to - from) * part).round() as u8
+        });
+        legible(c, bg)
+    };
+    // An accent of the theme stands in for the color it is close to. The hues are more than
+    // 50 degrees apart, so it never stands in for two.
+    let [red, green, yellow, blue, magenta, cyan] =
+        [25.0, 145.0, 95.0, 255.0, 325.0, 200.0].map(|h| {
+            [accent, second]
+                .into_iter()
+                .find(|c| {
+                    let x = from_rgb(*c);
+                    x.c >= 0.05 && apart(x.h, h) < 25.0
+                })
+                .unwrap_or_else(|| {
+                    let l = if light { 0.5 } else { 0.75 };
+                    to_rgb(Lch { l, c: 0.12, h })
+                })
+        });
+    let bright = |c| {
+        let mut x = from_rgb(c);
+        x.l = if light {
+            (x.l - 0.08).max(0.2)
+        } else {
+            (x.l + 0.08).min(0.96)
+        };
+        readable(x, bg, 4.5)
+    };
+    let named = [red, green, yellow, blue, magenta, cyan];
+    let mut all = [raised; 16];
+    for (i, c) in named.into_iter().enumerate() {
+        all[i + 1] = legible(c, bg);
+        all[i + 9] = bright(c);
+    }
+    all[7] = fade(0.15);
+    all[8] = fade(0.45);
+    all[15] = legible(text, bg);
+    all
 }
 
 struct Group {
@@ -209,8 +276,7 @@ mod tests {
         RgbImage::from_fn(100, 100, |x, _| Rgb(if x < part { b } else { a })).into()
     }
     fn rgb(hex: &str) -> [u8; 3] {
-        let n = u32::from_str_radix(&hex[1..], 16).unwrap().to_be_bytes();
-        [n[1], n[2], n[3]]
+        super::rgb(hex).unwrap()
     }
 
     #[test]
@@ -230,6 +296,58 @@ mod tests {
             assert!(contrast(text, bg) >= 7.0, "{p:?}");
             assert!(contrast(accent, bg) >= 4.5, "{p:?}");
             assert!(contrast(second, bg) >= 4.5, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn terminal_colors_are_readable_and_keep_their_names() {
+        let themes = concat!(env!("CARGO_MANIFEST_DIR"), "/themes");
+        let mut palettes: Vec<_> = std::fs::read_dir(themes)
+            .unwrap()
+            .map(Result::unwrap)
+            .filter(|entry| entry.path().is_dir())
+            .map(|entry| {
+                let key = entry.file_name().into_string().unwrap();
+                let t = crate::model::stock(&key).unwrap();
+                (
+                    key,
+                    [0, 1, 2, 3, 4].map(|i| rgb(t["palette"][i].as_str().unwrap())),
+                )
+            })
+            .collect();
+        assert!(palettes.len() >= 7);
+        palettes.push((
+            "grey".into(),
+            [[119; 3], [130; 3], [255; 3], [120; 3], [90; 3]],
+        ));
+        palettes.push(("one color".into(), [[0, 0, 255]; 5]));
+        for (key, p) in palettes {
+            let all = terminal(p);
+            for (i, c) in all.iter().enumerate().skip(1) {
+                assert!(contrast(*c, p[0]) >= 4.5, "{key} {i}: {c:?}");
+            }
+            if p[0] == p[1] || key == "grey" {
+                continue;
+            }
+            for (i, h) in [25.0, 145.0, 95.0, 255.0, 325.0, 200.0]
+                .into_iter()
+                .enumerate()
+            {
+                let x = from_rgb(all[i + 1]);
+                assert!(
+                    x.c > 0.04 && apart(x.h, h) < 27.0,
+                    "{key} {}: {}",
+                    i + 1,
+                    x.h
+                );
+                assert_ne!(all[i + 1], all[i + 9], "{key} {i}");
+                // Status lines print black on a color.
+                assert!(
+                    contrast(all[0], all[i + 1]) >= 3.0,
+                    "{key} black on {}",
+                    i + 1
+                );
+            }
         }
     }
 

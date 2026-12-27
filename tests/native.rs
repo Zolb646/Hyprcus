@@ -3,6 +3,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+
+mod common;
+
 fn cli(dir: &Path, args: &[&str], success: bool) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_hytheme"))
         .env("HYTHEME_HOME", dir.join("data"))
@@ -18,6 +21,21 @@ fn cli(dir: &Path, args: &[&str], success: bool) -> String {
         String::from_utf8_lossy(&out.stderr)
     );
     String::from_utf8(out.stdout).unwrap()
+}
+#[test]
+fn a_relative_data_folder_is_refused() {
+    // The shell works in the home folder, where the same path would lead somewhere else.
+    let dir = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_hytheme"))
+        .env("HYTHEME_HOME", "data")
+        .current_dir(dir.path())
+        .args(["create", "mine"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(!out.status.success(), "a relative path was accepted");
+    assert!(err.contains("HYTHEME_HOME"), "{err}");
+    assert!(!dir.path().join("data").exists());
 }
 #[test]
 fn round_trip() {
@@ -467,4 +485,176 @@ fn a_lost_picture_costs_only_that_choice() {
     );
     // The user deleted their own picture. The theme shows the one it came with.
     assert!(wallpaper("/gone/holiday.jpg").starts_with(themes.join("stillwater")));
+}
+/// A theme in use, left by an older version: it has no files for terminals.
+fn in_use(components: serde_json::Value) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let rows: serde_json::Value = serde_json::from_str(&cli(p, &["catalog"], true)).unwrap();
+    let mut theme = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["key"] == "stillwater")
+        .unwrap()["theme"]
+        .clone();
+    theme["components"] = components;
+    let generation = p.join("data/gen-old");
+    fs::create_dir_all(&generation).unwrap();
+    fs::create_dir(p.join("bin")).unwrap();
+    fs::write(generation.join("theme.json"), theme.to_string()).unwrap();
+    fs::write(
+        p.join("data/session.json"),
+        serde_json::json!({"stack": [&generation]}).to_string(),
+    )
+    .unwrap();
+    dir
+}
+/// A stand-in for a terminal. It prints its version, or else what it was given, one per line.
+fn install(dir: &Path, app: &str, version: &str) {
+    common::script(
+        &dir.join("bin").join(app),
+        &format!(
+            "[ \"$1\" = --version ] && echo '{app} version: {version} (x)' && exit\nprintf '%s\\n' \"$@\"\n"
+        ),
+    );
+}
+/// What `hytheme launch NAME -e top` gives the terminal, or what it says when none opens.
+fn launch(dir: &Path, name: &str, choice: &str) -> Result<Vec<String>, String> {
+    let out = Command::new(env!("CARGO_BIN_EXE_hytheme"))
+        .env("HYTHEME_HOME", dir.join("data"))
+        .env("PATH", dir.join("bin"))
+        .env("TERMINAL", choice)
+        .args(["launch", name, "-e", "top"])
+        .output()
+        .unwrap();
+    if !out.status.success() {
+        return Err(String::from_utf8(out.stderr).unwrap());
+    }
+    Ok(String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(String::from)
+        .collect())
+}
+
+#[test]
+fn terminals_keep_the_users_settings_and_take_the_themes_colors() {
+    let dir = in_use(serde_json::json!({}));
+    let p = dir.path();
+    for (app, version, wanted, unwanted) in [
+        ("foot", "1.22.3", "colors.background=081c28", "cursor"),
+        ("foot", "1.22.3", "colors.bright7=", "initial"),
+        (
+            "foot",
+            "1.25.0",
+            "colors.cursor=081c28 ffd19a",
+            "colors-dark",
+        ),
+        (
+            "foot",
+            "1.25.0",
+            "main.initial-color-theme=1",
+            "colors-dark",
+        ),
+        (
+            "foot",
+            "1.29.0",
+            "colors-dark.background=081c28",
+            "colors.b",
+        ),
+        (
+            "foot",
+            "1.29.0",
+            "main.initial-color-theme=dark",
+            "colors.b",
+        ),
+        ("kitty", "0.51.1", "background=#081c28", "colors."),
+        ("kitty", "0.51.1", "color15=#", "colors."),
+        ("ghostty", "1.4.0", "--background=#081c28", "colors."),
+        ("ghostty", "1.4.0", "--palette=15=#", "colors."),
+        (
+            "alacritty",
+            "0.17.0",
+            "colors.primary.background=\"#081c28\"",
+            "colors-dark",
+        ),
+        (
+            "alacritty",
+            "0.17.0",
+            "colors.cursor.cursor=\"#ffd19a\"",
+            "colors-dark",
+        ),
+        (
+            "alacritty",
+            "0.17.0",
+            "colors.bright.white=\"#",
+            "colors-dark",
+        ),
+    ] {
+        install(p, app, version);
+        let given = launch(p, app, "").unwrap();
+        assert!(
+            given.iter().any(|a| a.starts_with(wanted)),
+            "{wanted}: {given:?}"
+        );
+        assert!(
+            !given
+                .iter()
+                .any(|a| a.starts_with(unwanted) || a.contains(&format!(".{unwanted}"))),
+            "{app} {version}: {given:?}"
+        );
+        // A file of ours in place of theirs would drop their font, keys and padding.
+        assert!(
+            !given
+                .iter()
+                .any(|a| a == "-c" || a.starts_with("--config") || a.contains("font")),
+            "{given:?}"
+        );
+        assert_eq!(given[given.len() - 2..], ["-e", "top"]);
+    }
+    // A theme may give one terminal colors of its own, or leave it alone. It opens either way.
+    let dir = in_use(serde_json::json!({
+        "foot": {"palette": ["#101112", "#202122", "#f0f1f2", "#a0c0e0", "#e0c0a0"]},
+        "kitty": {"enabled": false},
+    }));
+    install(dir.path(), "foot", "1.29.0");
+    install(dir.path(), "kitty", "0.51.1");
+    let given = launch(dir.path(), "foot", "").unwrap();
+    assert!(
+        given.contains(&"colors-dark.background=101112".to_string()),
+        "{given:?}"
+    );
+    assert_eq!(launch(dir.path(), "kitty", "").unwrap(), ["-e", "top"]);
+}
+
+#[test]
+fn the_terminal_button_opens_a_terminal_the_user_has() {
+    let dir = in_use(serde_json::json!({}));
+    let p = dir.path();
+    let said = launch(p, "terminal", "foot").unwrap_err();
+    for name in ["foot", "kitty", "ghostty", "alacritty", "TERMINAL"] {
+        assert!(said.contains(name), "{name}: {said}");
+    }
+    install(p, "alacritty", "0.17.0");
+    install(p, "kitty", "0.51.1");
+    install(p, "xterm", "390");
+    // Without a choice, or with one that is gone, the first one Hyprcus knows.
+    for choice in ["", "foot"] {
+        let given = launch(p, "terminal", choice).unwrap();
+        assert!(
+            given.contains(&"background=#081c28".to_string()),
+            "{choice}: {given:?}"
+        );
+    }
+    let path = p.join("bin/alacritty");
+    for choice in ["alacritty", path.to_str().unwrap()] {
+        let given = launch(p, "terminal", choice).unwrap();
+        assert!(
+            given.contains(&"colors.primary.background=\"#081c28\"".to_string()),
+            "{choice}: {given:?}"
+        );
+    }
+    // One it does not know opens the way the user set it up.
+    assert_eq!(launch(p, "terminal", "xterm").unwrap(), ["-e", "top"]);
 }

@@ -4,7 +4,7 @@
 
 ![Switching themes from the island while the desktop and Zed change color](previews/demo.gif)
 
-- **One switch changes everything.** Wallpaper, bar, borders, launcher and terminal profiles change together. Zed, VS Code, T3 Code and Chrome can [follow too](docs/USAGE.md#application-adapters).
+- **One switch changes everything.** Wallpaper, bar, borders, launcher and the colors of new terminal windows change together. Zed, VS Code, T3 Code and Chrome can [follow too](docs/USAGE.md#application-adapters).
 - **An island instead of a bar.** It sits on any edge of the screen, rests as a clock, shows what is playing and opens into controls, music with synced lyrics, a timer, tasks, apps, notifications and themes. Scroll and click to switch themes without moving the pointer.
 - **A dock that feels familiar.** Icons grow under the pointer, apps stay where you keep them, and you can drag them into the order you like.
 - **Themes from any image.** Hyprcus samples a readable palette from your wallpaper. Change the rest in a gallery that previews itself.

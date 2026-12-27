@@ -80,7 +80,8 @@ Item {
     }
     function picture(icon) {return icon.startsWith("/")?"file://"+icon:icon?Quickshell.iconPath(icon,true):""}
     function windows(id) {return ToplevelManager.toplevels.values.filter(w=>w.appId.toLowerCase()===id.toLowerCase())}
-    function start(id) {DesktopEntries.heuristicLookup(id)?.execute()}
+    Starter {id:starter}
+    function start(id) {starter.open(DesktopEntries.heuristicLookup(id))}
     readonly property var names:({apps:"Applications",terminal:"Terminal",files:"Files",media:"Now playing",settings:"Controls",appearance:"Appearance"})
 
     // Kept icons first, in the user's order, then other open apps after a divider.

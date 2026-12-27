@@ -308,13 +308,12 @@ pub fn wall(t: &V) -> Result<PathBuf> {
     let s = t["wallpaper"].as_str().unwrap();
     if s.is_empty() {
         let hex = &t["palette"][0].as_str().context("Missing background")?[1..];
-        let rgb = u32::from_str_radix(hex, 16)?.to_be_bytes();
         let dir = data().join("backgrounds");
         fs::create_dir_all(&dir)?;
         let path = dir.join(format!("{hex}.png"));
         if !path.is_file() {
             let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-            image::RgbImage::from_pixel(16, 16, image::Rgb([rgb[1], rgb[2], rgb[3]]))
+            image::RgbImage::from_pixel(16, 16, image::Rgb(color::rgb(hex)?))
                 .write_to(&mut tmp, image::ImageFormat::Png)?;
             tmp.persist(&path)?;
         }

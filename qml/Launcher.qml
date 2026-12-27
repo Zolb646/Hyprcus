@@ -11,8 +11,9 @@ Rectangle {
     readonly property color accent: look.accent
     required property bool compact
     signal dismiss()
+    Starter {id:starter}
     readonly property int columns: compact || width < 510 ? 1 : 5
-    readonly property var favorites: ["com.t3tools.t3code","google-chrome","org.gnome.nautilus","foot","dev.zed.zed","discord","io.github.zolb646.hyprcus","steam","org.gnome.calculator","org.gnome.settings"]
+    readonly property var favorites: ["com.t3tools.t3code","google-chrome","org.gnome.nautilus","foot","kitty","com.mitchellh.ghostty","alacritty","dev.zed.zed","discord","io.github.zolb646.hyprcus","steam","org.gnome.calculator","org.gnome.settings"]
     readonly property var results: {
         const term = query.text.trim().toLowerCase()
         const rank = app => {
@@ -34,9 +35,7 @@ Rectangle {
         const app=results[i]
         if(!app)return
         dismiss()
-        const adapter=({"foot":"foot","kitty":"kitty","com.mitchellh.ghostty":"ghostty"})[app.id.toLowerCase().replace(/\.desktop$/,"")]
-        if(adapter)Quickshell.execDetached([Quickshell.env("HC_BIN"),"launch",adapter])
-        else app.execute()
+        starter.open(app)
     }
     radius:look.round
     color:embedded?"transparent":look.bg

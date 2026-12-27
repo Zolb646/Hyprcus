@@ -304,6 +304,7 @@
     "fastfetch",
     "gtk",
     "qt",
-    "foot"
+    "foot",
+    "alacritty"
   ]
 }

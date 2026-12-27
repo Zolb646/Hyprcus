@@ -3,13 +3,16 @@
 use std::{
     fs,
     io::{Read, Write},
-    os::unix::{fs::PermissionsExt, net::UnixListener},
+    os::unix::net::UnixListener,
     path::{Path, PathBuf},
     process::{Command, Output},
     sync::{Arc, Mutex},
     thread::sleep,
     time::{Duration, Instant},
 };
+
+mod common;
+use common::script;
 
 #[derive(Default)]
 struct Desk {
@@ -23,10 +26,6 @@ struct Desk {
 struct Rig {
     tmp: tempfile::TempDir,
     desk: Arc<Mutex<Desk>>,
-}
-fn script(path: &Path, body: &str) {
-    fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 impl Rig {
     /// `provider` is what Hyprland names as its config provider. Before 0.55 it names none.
@@ -46,7 +45,7 @@ impl Rig {
             &format!(
                 "[ \"$1\" = --version ] && exit 0\ndir=$(dirname \"${{2:-$HC_WALL}}\")\n[ -e {0}/broken ] && {{ echo no display; exit 1; }}\n\
                  [ -n \"$2\" ] && [ -n \"$__QUICKSHELL_CRASH_INFO_FD\" ] && {{ echo Cannot restart.; exit 1; }}\n\
-                 echo \"HC_LUA=$HC_LUA\"\necho \"before: $HC_PREVIOUS\"\necho $$ >{0}/layers/$HC_NS\necho $$ >>{0}/starts\n\
+                 echo \"HC_LUA=$HC_LUA\"\necho \"before: $HC_PREVIOUS\"\necho \"works in $(pwd -P)\"\necho $$ >{0}/layers/$HC_NS\necho $$ >>{0}/starts\n\
                  setsid \"$HC_BIN\" keep \"$dir\" </dev/null >/dev/null 2>&1 &\n\
                  trap 'rm -f {0}/layers/$HC_NS; exit 0' TERM\ntrap 'export __QUICKSHELL_CRASH_INFO_FD=9; exec \"$0\"' USR1\n\
                  while [ -d \"$dir\" ]; do sleep .05; [ -e {0}/crash ] && {{ sleep .3; exit 1; }}; done\n",
@@ -218,6 +217,27 @@ fn each_hyprland_gets_the_commands_it_understands() {
         }
         assert_eq!(rig.ok(&["current"]), "stillwater");
     }
+}
+#[test]
+fn programs_opened_from_the_shell_start_in_the_users_home() {
+    // They work in the folder of the shell, which must not be the one hytheme was called from.
+    let rig = Rig::new("0.57.2", "lua");
+    let out = rig
+        .command(&["apply", "stillwater"])
+        .current_dir(rig.path("layers"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let log = fs::read_to_string(rig.stack()[0].join("shell.log")).unwrap();
+    let home = rig.path("home").canonicalize().unwrap();
+    assert!(
+        log.contains(&format!("works in {}\n", home.display())),
+        "{log}"
+    );
 }
 #[test]
 fn an_unsupported_hyprland_is_named_and_left_alone() {
