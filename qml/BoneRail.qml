@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import Quickshell.Hyprland
 import Quickshell.Services.UPower
 
 Item {
@@ -54,7 +53,7 @@ Item {
                 symbol:false
                 selected:rail.shell.room(rail.screen)===index+1
                 hint:"Workspace "+(index+1)
-                onPressed:Hyprland.dispatch("workspace "+(index+1))
+                onPressed:rail.shell.visit(index+1)
                 opacity:selected?1:.65
                 Rectangle {
                     anchors.verticalCenter:parent.verticalCenter

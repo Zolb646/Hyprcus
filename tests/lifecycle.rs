@@ -7,6 +7,8 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Output},
     sync::{Arc, Mutex},
+    thread::sleep,
+    time::{Duration, Instant},
 };
 
 #[derive(Default)]
@@ -15,6 +17,8 @@ struct Desk {
     // What Hyprland answers to a fragment, and what it lists under /configerrors.
     refuse: bool,
     errors: String,
+    // The open windows, as /clients lists them. Empty means none.
+    clients: String,
 }
 struct Rig {
     tmp: tempfile::TempDir,
@@ -39,7 +43,7 @@ impl Rig {
             &p.join("bin/qs"),
             &format!(
                 "dir=$(dirname \"$2\")\n[ -e {0}/broken ] && {{ echo no display; exit 1; }}\n\
-                 : >{0}/layers/$HC_NS\ntrap 'rm -f {0}/layers/$HC_NS; exit 0' TERM\n\
+                 echo \"HC_LUA=$HC_LUA\"\n: >{0}/layers/$HC_NS\ntrap 'rm -f {0}/layers/$HC_NS; exit 0' TERM\n\
                  while [ -d \"$dir\" ]; do sleep .05; done\n",
                 p.display()
             ),
@@ -62,6 +66,8 @@ impl Rig {
                     "j/status" if provider.is_empty() => "unknown request".into(),
                     "j/status" => format!("{{\"configProvider\": \"{provider}\"}}"),
                     "/configerrors" => desk.errors.clone(),
+                    "j/clients" if desk.clients.is_empty() => "[]".into(),
+                    "j/clients" => desk.clients.clone(),
                     "/reload" => {
                         desk.errors.clear();
                         "ok".into()
@@ -125,7 +131,8 @@ impl Rig {
     }
     fn generations(&self) -> Vec<PathBuf> {
         let mut dirs: Vec<PathBuf> = fs::read_dir(self.path("data"))
-            .unwrap()
+            .into_iter()
+            .flatten()
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.file_name().unwrap().to_str().unwrap().starts_with("gen-"))
@@ -165,6 +172,9 @@ fn each_hyprland_gets_the_commands_it_understands() {
         rig.ok(&["apply", "stillwater"]);
         let log = rig.take_log();
         let (evals, keywords) = (sent(&log, "/eval "), sent(&log, "/keyword source "));
+        let told = fs::read_to_string(rig.stack()[0].join("shell.log")).unwrap();
+        let word = if provider == "lua" { "1" } else { "0" };
+        assert_eq!(told.trim(), format!("HC_LUA={word}"), "{version}");
         if provider == "lua" {
             assert!(keywords.is_empty(), "{version}: {keywords:?}");
             let last = evals.last().unwrap();
@@ -317,4 +327,44 @@ fn old_generations_are_removed_and_undo_still_works() {
     // The undone copy has no way back, so it goes too.
     assert!(!stack[5].exists());
     assert_eq!(rig.stack().len(), 5);
+}
+
+#[test]
+fn a_file_dialog_floats_once_it_is_open() {
+    // This test stands in for the dialog's process, which has to be alive.
+    let pid = std::process::id();
+    for (version, provider) in [("0.53.3", ""), ("0.57.2", "lua")] {
+        let rig = Rig::new(version, provider);
+        let desk = rig.desk.clone();
+        std::thread::spawn(move || {
+            sleep(Duration::from_millis(200));
+            desk.lock().unwrap().clients = format!("[{{\"pid\": 1}}, {{\"pid\": {pid}}}]");
+        });
+        rig.ok(&["place", &pid.to_string()]);
+        let log = rig.take_log();
+        let orders = sent(&log, "/dispatch ");
+        for word in ["float", "900", "focus", "center", "top"] {
+            assert!(
+                orders.iter().any(|o| o.contains(word)),
+                "{word}: {orders:?}"
+            );
+        }
+        for order in &orders {
+            assert_eq!(order.contains("hl.dsp."), provider == "lua", "{order}");
+        }
+        // A Lua Hyprland says ok to orders for a window that does not exist, so it is asked first.
+        let first = log.iter().position(|l| l.starts_with("/dispatch")).unwrap();
+        assert!(sent(&log[..first], "j/clients").len() > 1, "{log:?}");
+    }
+}
+
+#[test]
+fn a_file_dialog_that_was_closed_is_not_waited_for() {
+    let rig = Rig::new("0.57.2", "lua");
+    let mut dialog = Command::new("true").spawn().unwrap();
+    dialog.wait().unwrap();
+    let start = Instant::now();
+    rig.ok(&["place", &dialog.id().to_string()]);
+    assert!(start.elapsed() < Duration::from_secs(1));
+    assert!(sent(&rig.take_log(), "/dispatch").is_empty());
 }

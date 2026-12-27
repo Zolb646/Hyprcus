@@ -71,6 +71,9 @@ ShellRoot {
         onLoadFailed:root.wanted=""
     }
     function room(screen) {return Hyprland.monitorFor(screen)?.activeWorkspace?.id??Hyprland.focusedWorkspace?.id??1}
+    // A Hyprland whose config is Lua takes its orders in Lua too. Every order goes through here.
+    readonly property bool lua: Quickshell.env("HC_LUA")==="1"
+    function visit(space) {Hyprland.dispatch(lua?`hl.dsp.focus({ workspace = ${space} })`:`workspace ${space}`)}
     function run(args) { Quickshell.execDetached(args) }
     // Lives here, not in the picker: closing the picker must not kill a half-done switch.
     readonly property bool applying: applyJob.running
@@ -205,7 +208,7 @@ ShellRoot {
                                         color:parent.current?root.accent:Qt.alpha(root.fg,.42)
                                         Behavior on width {NumberAnimation{duration:root.t.speed?140:0}}
                                     }
-                                    onClicked: Hyprland.dispatch("workspace "+(index+1))
+                                    onClicked: root.visit(index+1)
                                 }
                             }
                         }
@@ -553,7 +556,7 @@ ShellRoot {
                             color:Hyprland.focusedWorkspace?.id===index+1?root.tint:spaceHover.hovered?root.look.raised:root.look.surface
                             Caption {anchors.centerIn:parent;text:String(parent.index+1).padStart(2,"0");font.pixelSize:24;color:Hyprland.focusedWorkspace?.id===parent.index+1?root.look.onAccent:root.look.ink}
                             HoverHandler {id:spaceHover;cursorShape:Qt.PointingHandCursor}
-                            TapHandler {onTapped:{Hyprland.dispatch("workspace "+(parent.index+1));root.panel=""}}
+                            TapHandler {onTapped:{root.visit(parent.index+1);root.panel=""}}
                         }
                     }
                 }

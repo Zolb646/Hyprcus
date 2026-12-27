@@ -1,5 +1,5 @@
-use std::{fs, process::Command};
-fn cli(dir: &std::path::Path, args: &[&str], success: bool) -> String {
+use std::{fs, path::Path, process::Command};
+fn cli(dir: &Path, args: &[&str], success: bool) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_hytheme"))
         .env("HYTHEME_HOME", dir.join("data"))
         .current_dir(dir)
@@ -364,4 +364,20 @@ fn saved_changes_stay_with_the_theme() {
     fs::write(tweaks.join("fresh.json"), r#"{"dock":"bottom"}"#).unwrap();
     cli(p, &["create", "fresh"], true);
     assert_eq!(row("fresh")["theme"]["dock"], "off");
+}
+
+#[test]
+fn only_one_place_in_the_shell_gives_hyprland_orders() {
+    // Hyprland takes orders in two languages, so a second place would work on half of them.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
+    let mut places = vec![];
+    for file in fs::read_dir(dir).unwrap() {
+        let path = file.unwrap().path();
+        for line in fs::read_to_string(&path).unwrap().lines() {
+            if line.contains("Hyprland.dispatch(") || line.contains("hyprctl dispatch") {
+                places.push(format!("{}: {}", path.display(), line.trim()));
+            }
+        }
+    }
+    assert_eq!(places.len(), 1, "{places:#?}");
 }

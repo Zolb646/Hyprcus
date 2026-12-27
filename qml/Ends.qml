@@ -148,7 +148,7 @@ Item {
                         before:index?0:ends.pad
                         after:app.visible||index<start.numbers.length-1?0:ends.pad
                         name:"Workspace "+number
-                        onTapped:Hyprland.dispatch("workspace "+number)
+                        onTapped:ends.shell.visit(number)
                         Behavior on along {enabled:ends.settled&&ends.look.pace>0;NumberAnimation {duration:ends.look.pace*.5;easing.type:Easing.OutCubic}}
                         Rectangle {
                             anchors.centerIn:parent;radius:Math.min(width,height)/2

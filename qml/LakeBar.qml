@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Services.UPower
 
 Rectangle {
@@ -64,7 +63,7 @@ Rectangle {
                     required property int index
                     readonly property bool active:strip.shell.room(strip.screen)===index+1
                     width:strip.narrow?20:27;hint:"Workspace "+(index+1)
-                    onActivate:Hyprland.dispatch("workspace "+(index+1))
+                    onActivate:strip.shell.visit(index+1)
                     Rectangle {
                         anchors.centerIn:parent
                         width:parent.active?19:6;height:6;radius:3

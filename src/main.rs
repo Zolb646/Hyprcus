@@ -74,6 +74,11 @@ enum Action {
     Picture {
         image: PathBuf,
     },
+    /// Float the window of this process on top.
+    #[command(hide = true)]
+    Place {
+        pid: u32,
+    },
     Overview,
     Watch,
     Schedule {
@@ -238,6 +243,7 @@ fn main() -> Result<()> {
             println!("{}", model::displayable(image)?.display());
             return Ok(());
         }
+        Place { pid } => return session::place(*pid),
         Pictures => {
             let mut paths = std::collections::BTreeSet::new();
             for key in model::list()? {

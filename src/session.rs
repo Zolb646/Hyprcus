@@ -163,6 +163,47 @@ fn dress(dir: &Path) -> Result<()> {
     ensure!(errors.is_empty() || errors == before, "{errors}");
     Ok(())
 }
+/// Float the window of `pid` on top once it is open. Hyprland would tile a file dialog behind the
+/// gallery that asked for it.
+pub fn place(pid: u32) -> Result<()> {
+    let lua = dialect() == Dialect::Lua;
+    for _ in 0..200 {
+        if !Path::new("/proc").join(pid.to_string()).exists() {
+            break;
+        }
+        // Lua answers "ok" for a window that does not exist, so look for it first.
+        let windows: V = serde_json::from_str(&ipc("j/clients")?)?;
+        if windows
+            .as_array()
+            .is_some_and(|all| all.iter().any(|w| w["pid"] == pid))
+        {
+            let orders = if lua {
+                let window = format!("window = \"pid:{pid}\"");
+                [
+                    format!("hl.dsp.window.float({{ action = \"enable\", {window} }})"),
+                    format!("hl.dsp.window.resize({{ x = 900, y = 620, {window} }})"),
+                    format!("hl.dsp.focus({{ {window} }})"),
+                    format!("hl.dsp.window.center({{ {window} }})"),
+                    format!("hl.dsp.window.alter_zorder({{ mode = \"top\", {window} }})"),
+                ]
+            } else {
+                [
+                    format!("setfloating pid:{pid}"),
+                    format!("resizewindowpixel exact 900 620,pid:{pid}"),
+                    format!("focuswindow pid:{pid}"),
+                    "centerwindow".into(),
+                    format!("alterzorder top,pid:{pid}"),
+                ]
+            };
+            for order in orders {
+                ipc(&format!("/dispatch {order}"))?;
+            }
+            break;
+        }
+        sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
 /// Go back to the user's own config.
 fn undress() -> Result<()> {
     ensure!(ipc("/reload")? == "ok", "Reload failed");
@@ -297,6 +338,7 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     }
     let mut proc = launch
         .env("HC_NS", &tag)
+        .env("HC_LUA", if dialect() == Dialect::Lua { "1" } else { "0" })
         .env("HC_KEY", fs::read_to_string(dir.join("id"))?)
         .env("HC_THEME", model::saved(dir)?.to_string())
         .env("HC_WALL", dir.join("wall.png"))

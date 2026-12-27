@@ -136,7 +136,7 @@ FloatingWindow {
         function choose(m,args){
             if(!running){mode=m;command=["zenity",...args];running=true}
             place.running=false
-            place.command=["sh","-c",place.script,"sh",String(processId)]
+            place.command=[win.bin,"place",String(processId)]
             place.running=true
         }
         stdout:StdioCollector {onStreamFinished:{
@@ -154,16 +154,7 @@ FloatingWindow {
     }
 
     // The dialog is a separate window that would tile behind this one, so float it on top.
-    Process {
-        id:place
-        readonly property string script:`for i in $(seq 200); do
-            kill -0 "$1" 2>/dev/null || exit 0
-            if [ "$(hyprctl dispatch setfloating "pid:$1")" = ok ]; then
-                exec hyprctl --batch "dispatch resizewindowpixel exact 900 620,pid:$1; dispatch focuswindow pid:$1; dispatch centerwindow; dispatch alterzorder top,pid:$1"
-            fi
-            sleep .05
-        done`
-    }
+    Process {id:place}
 
     component Copy: Text {
         color:win.look.ink;font.family:win.look.family;font.pixelSize:15;elide:Text.ElideRight;textFormat:Text.PlainText
