@@ -86,6 +86,7 @@
     "edge": "top",
     "layout": "dwindle",
     "motion": "slide",
+    "reveal": "sketch",
     "dock": "off",
     "dock_mode": "hide",
     "dock_size": 38,
@@ -130,6 +131,10 @@
       "slidevert",
       "fade",
       "slidefade"
+    ],
+    "reveal": [
+      "sketch",
+      "circle"
     ],
     "dock_mode": [
       "hide",

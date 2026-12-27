@@ -13,6 +13,7 @@ use std::{
 };
 mod model;
 mod session;
+mod sketch;
 fn home() -> PathBuf {
     env::var_os("HOME").unwrap().into()
 }

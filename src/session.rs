@@ -146,6 +146,19 @@ fn shown(layers: &str, name: &str) -> bool {
         .lines()
         .any(|l| l.contains(name) && !l.contains("pid: -1"))
 }
+// Hyprland lists a layer before anything is drawn on it. The old shell has to stay until the
+// new wallpaper is there, or the screen goes black in between. A screen that is off draws
+// nothing, so this gives up after a second.
+fn painted(dir: &Path, screens: usize) {
+    for _ in 0..50 {
+        let log = fs::read_to_string(dir.join("shell.log")).unwrap_or_default();
+        if log.matches("wallpaper drawn").count() >= screens {
+            break;
+        }
+        sleep(Duration::from_millis(20));
+    }
+    sleep(Duration::from_millis(40));
+}
 fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     let tag = namespace(dir);
     let log = fs::File::create(dir.join("shell.log"))?;
@@ -162,6 +175,16 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     }
     if let Some(old) = previous {
         launch.env("HC_PREVIOUS", old.join("wall.png"));
+        // The new picture is drawn only over a different one, in ink that shows on it.
+        if dir.join("lines.png").is_file()
+            && fs::read(old.join("wall.png")).ok() != fs::read(dir.join("wall.png")).ok()
+        {
+            let bright = fs::read_to_string(old.join("tone"))
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .is_some_and(|v| v > 0.6);
+            launch.env("HC_INK", if bright { "#17171b" } else { "#f4f1ea" });
+        }
         launch.env(
             "HC_SAME",
             if fs::read(old.join("id"))? == fs::read(dir.join("id"))? {
@@ -189,6 +212,7 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
             }
             let layers = ipc("/layers")?;
             if shown(&layers, &format!("{tag}-bar")) && shown(&layers, &format!("{tag}-wall")) {
+                painted(dir, layers.matches(&format!("{tag}-wall")).count());
                 return Ok(());
             }
         }
@@ -285,13 +309,16 @@ pub fn switch(
             fs::copy(config, p.join("baseline.conf"))?;
         }
         let img = model::wall(&t)?;
+        let picture = image::open(&img)?;
         if t["wallpaper"] == "" {
             fs::copy(img, p.join("wall.png"))?;
         } else {
-            image::open(img)?
-                .thumbnail(3840, 2160)
-                .save(p.join("wall.png"))?
+            picture.thumbnail(3840, 2160).save(p.join("wall.png"))?;
+            if t["reveal"] == "sketch" {
+                sketch::maps(&picture, p)?;
+            }
         }
+        fs::write(p.join("tone"), sketch::tone(&picture).to_string())?;
         s.stack.push(temp.keep())
     } else {
         match action {

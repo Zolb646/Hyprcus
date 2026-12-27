@@ -357,6 +357,8 @@ pub fn fragment(t: &V) -> Result<String> {
     }
     let speed = t["speed"].as_f64().unwrap();
     lines += &format!("animations:enabled = {}\n", speed > 0.);
+    // The shell changes the wallpaper itself. A fade by the compositor would darken it.
+    lines += "layerrule = no_anim on, match:namespace ^hyprcus-.*-wall$\n";
     if speed > 0. {
         lines += &format!(
             "bezier = hytheme,{}\n",
