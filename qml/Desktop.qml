@@ -171,7 +171,7 @@ ShellRoot {
         radius: root.square?3:Math.min(root.t.radius,15)
         color: selected ? root.accent : hover.hovered ? root.t.palette[1] : "transparent"
         Behavior on color { ColorAnimation { duration: root.t.speed*27 } }
-        Text { id: txt; anchors.centerIn: parent; text:chip.label; color:chip.selected?root.bg:root.fg; font.family:root.t.font; font.pixelSize:13; font.weight:500; textFormat:Text.PlainText }
+        Text { id: txt; anchors.centerIn: parent; text:chip.label; color:chip.selected?root.bg:root.fg; font.family:root.look.family; font.pixelSize:13; font.weight:500; textFormat:Text.PlainText }
         HoverHandler { id:hover; cursorShape:Qt.PointingHandCursor }
         TapHandler { onTapped: chip.clicked() }
     }
@@ -579,7 +579,7 @@ ShellRoot {
                             Caption {
                                 anchors.centerIn:parent
                                 text:({apps:"Applications",files:"Files",terminal:"Terminal",appearance:"Edit theme",controls:"Controls",next:"Next theme"})[parent.modelData]
-                                font.family:root.t.font;color:tileHover.hovered?root.look.onAccent:root.look.ink
+                                font.family:root.look.family;color:tileHover.hovered?root.look.onAccent:root.look.ink
                             }
                             HoverHandler {id:tileHover;cursorShape:Qt.PointingHandCursor}
                             TapHandler {onTapped:root.action(parent.modelData)}

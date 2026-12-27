@@ -1,0 +1,28 @@
+#!/bin/sh
+# Remove an installed Hyprcus. Your own themes and saved changes stay.
+set -eu
+fail() {
+    echo "$1" >&2
+    exit 1
+}
+files=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+prefix=${files%/share/hyprcus}
+if [ "$prefix" = "$files" ] || [ -e "$files/Cargo.toml" ] || [ ! -f "$files/qml/Desktop.qml" ]; then
+    fail "This is not an installed copy. The installer puts one of its own at ~/.local/share/hyprcus/uninstall"
+fi
+program=$prefix/bin/hytheme
+apps=$prefix/share/applications
+[ "$prefix" != "$HOME/.local" ] || apps=${XDG_DATA_HOME:-"$HOME/.local/share"}/applications
+# Without the program nothing could take the theme off later.
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -x "$program" ]; then
+    "$program" reset || fail "The theme could not be taken off, so nothing was removed"
+fi
+rm -f "$program" "$apps/io.github.Zolb646.Hyprcus.desktop"
+rm -rf "$files"
+echo "Removed $program and $files"
+data=${HYTHEME_HOME:-"$HOME/.local/share/hytheme"}
+[ ! -d "$data" ] || echo "Your own themes and saved changes are still in $data"
+lines=$(grep -rns --include='*.conf' --include='*.lua' hytheme "${XDG_CONFIG_HOME:-"$HOME/.config"}/hypr" || :)
+[ -z "$lines" ] || printf 'These lines of your Hyprland config still name it:\n%s\n' "$lines"
+helper=/usr/local/libexec/hyprcus-chrome-color
+[ ! -e "$helper" ] || echo "The Chrome helper is still there. Remove it with: sudo $helper uninstall"

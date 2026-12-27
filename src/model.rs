@@ -155,16 +155,35 @@ fn tweaks(k: &str) -> PathBuf {
 pub fn changed(k: &str) -> bool {
     tweaks(k).is_file()
 }
+/// Saved choices name pictures by their full path. One that came with Hyprcus is looked up where
+/// the themes are now, as the checkout it was chosen from may be gone. Any other lost picture is
+/// left out, so the theme shows its own.
+fn find_pictures(own: &mut serde_json::Map<String, V>) {
+    for k in ["wallpaper", "screenshot"] {
+        let Some(saved) = own.get(k).and_then(V::as_str).map(PathBuf::from) else {
+            continue;
+        };
+        if saved.as_os_str().is_empty() || saved.is_file() {
+            continue;
+        }
+        // The last three parts are themes/ID/FILE.
+        let parts: Vec<_> = saved.iter().collect();
+        let tail: PathBuf = parts[parts.len().saturating_sub(3)..].iter().collect();
+        let now = root().join(&tail);
+        if tail.starts_with("themes") && now.is_file() {
+            own.insert(k.into(), json!(now));
+        } else {
+            eprintln!("Forgetting a picture that is gone: {}", saved.display());
+            own.remove(k);
+        }
+    }
+}
 /// Keep what the user changed about a theme, so every later switch to it uses the same choices.
 pub fn remember(k: &str, t: &V) -> Result<()> {
     let base = stock(k)?;
-    let own: serde_json::Map<String, V> = t
-        .as_object()
-        .context("Expected theme object")?
-        .iter()
-        .filter(|(field, v)| base.get(field.as_str()).is_some_and(|b| b != *v))
-        .map(|(field, v)| (field.clone(), v.clone()))
-        .collect();
+    let mut own = t.as_object().context("Expected theme object")?.clone();
+    find_pictures(&mut own);
+    own.retain(|field, v| base.get(field.as_str()).is_some_and(|b| *b != *v));
     let path = tweaks(k);
     if own.is_empty() {
         return forget(k);
@@ -189,7 +208,8 @@ pub fn load(k: &str) -> Result<V> {
         return Ok(base);
     };
     let mut t = base.clone();
-    if let Ok(own) = serde_json::from_slice::<serde_json::Map<String, V>>(&own) {
+    if let Ok(mut own) = serde_json::from_slice::<serde_json::Map<String, V>>(&own) {
+        find_pictures(&mut own);
         t.as_object_mut().unwrap().extend(own);
     }
     Ok(match validate(&t) {

@@ -44,7 +44,7 @@ impl Rig {
         script(
             &p.join("bin/qs"),
             &format!(
-                "dir=$(dirname \"${{2:-$HC_WALL}}\")\n[ -e {0}/broken ] && {{ echo no display; exit 1; }}\n\
+                "[ \"$1\" = --version ] && exit 0\ndir=$(dirname \"${{2:-$HC_WALL}}\")\n[ -e {0}/broken ] && {{ echo no display; exit 1; }}\n\
                  [ -n \"$2\" ] && [ -n \"$__QUICKSHELL_CRASH_INFO_FD\" ] && {{ echo Cannot restart.; exit 1; }}\n\
                  echo \"HC_LUA=$HC_LUA\"\necho \"before: $HC_PREVIOUS\"\necho $$ >{0}/layers/$HC_NS\necho $$ >>{0}/starts\n\
                  setsid \"$HC_BIN\" keep \"$dir\" </dev/null >/dev/null 2>&1 &\n\
@@ -111,8 +111,11 @@ impl Rig {
         self.tmp.path().join(p)
     }
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_hytheme"))
-            .args(args)
+        self.command(args).output().unwrap()
+    }
+    fn command(&self, args: &[&str]) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_hytheme"));
+        cmd.args(args)
             .env("HOME", self.path("home"))
             .env("HYTHEME_HOME", self.path("data"))
             .env("XDG_CONFIG_HOME", self.path("config"))
@@ -121,9 +124,8 @@ impl Rig {
             .env(
                 "PATH",
                 format!("{}:/usr/bin:/bin", self.path("bin").display()),
-            )
-            .output()
-            .unwrap()
+            );
+        cmd
     }
     fn ok(&self, args: &[&str]) -> String {
         let out = self.run(args);
@@ -502,4 +504,68 @@ fn a_shell_that_keeps_dying_is_given_up() {
         rig.ok(&["resume"]);
         assert!(alive(&rig.shell()), "{fault}");
     }
+}
+
+#[test]
+fn an_undo_after_the_program_moved_saves_no_change() {
+    let rig = Rig::new("0.57.2", "lua");
+    rig.ok(&["apply", "stillwater"]);
+    // As if the theme had been applied from a checkout that is gone by now.
+    let file = rig.stack()[0].join("theme.json");
+    let mut theme: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let picture = Path::new(theme["wallpaper"].as_str().unwrap());
+    let inside = picture.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let gone = Path::new("/gone").join(inside);
+    theme["wallpaper"] = serde_json::json!(gone);
+    fs::write(&file, theme.to_string()).unwrap();
+    rig.ok(&["apply", "almond-blossom"]);
+    rig.ok(&["rollback"]);
+    assert_eq!(rig.ok(&["current"]), "stillwater");
+    assert!(!rig.path("data/tweaks/stillwater.json").exists());
+}
+#[test]
+fn doctor_names_what_is_missing() {
+    let rig = Rig::new("0.53.3", "");
+    let rows: serde_json::Value = serde_json::from_str(&rig.ok(&["catalog"])).unwrap();
+    let fonts: std::collections::BTreeSet<&str> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["theme"]["font"].as_str().unwrap())
+        .filter(|font| *font != "Sans")
+        .collect();
+    assert!(!fonts.is_empty());
+    let doctor = |installed: Vec<String>| {
+        let list = installed.join("\n");
+        script(&rig.path("bin/fc-list"), &format!("echo '{list}'\n"));
+        // Nothing but the stand-ins, and the data folder of a real session.
+        let out = rig
+            .command(&["doctor"])
+            .env("PATH", rig.path("bin"))
+            .env_remove("HYTHEME_HOME")
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let said = doctor(vec![]);
+    for font in &fonts {
+        assert!(said.contains(&format!("Missing font {font},")), "{said}");
+    }
+    assert!(said.contains("Missing zenity"), "{said}");
+    // The usual short path would lead nowhere here.
+    let program = env!("CARGO_BIN_EXE_hytheme");
+    let line = format!("exec-once = {program} resume");
+    assert!(said.contains(&line), "{said}");
+
+    script(&rig.path("bin/zenity"), "");
+    fs::create_dir_all(rig.path("home/.local/bin")).unwrap();
+    std::os::unix::fs::symlink(program, rig.path("home/.local/bin/hytheme")).unwrap();
+    // Some distributions call the same font "Inter Variable", and a font can have several names.
+    let variable = |font: &&str| format!("Another Name,{font} Variable");
+    let said = doctor(fonts.iter().map(variable).collect());
+    assert!(!said.contains("Missing"), "{said}");
+    let line = "exec-once = ~/.local/bin/hytheme resume";
+    assert!(said.contains(line), "{said}");
 }

@@ -31,7 +31,7 @@ Rectangle {
     component LabelText: Text {
         anchors.centerIn:parent
         color:strip.shell.fg
-        font.family:strip.shell.t.font
+        font.family:strip.shell.look.family
         font.pixelSize:14
         font.weight:600
         textFormat:Text.PlainText

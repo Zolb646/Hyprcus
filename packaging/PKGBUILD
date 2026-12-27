@@ -1,0 +1,40 @@
+# Builds the newest Hyprcus on Arch Linux: cd packaging && makepkg -si
+pkgname=hyprcus-git
+pkgver=0.2.0.r0.gc48a242
+pkgrel=1
+pkgdesc='Theme manager for Hyprland with an island, a dock and a gallery'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Zolb646/Hyprcus'
+license=('MIT' 'Apache-2.0')
+depends=('hyprland' 'quickshell' 'gcc-libs' 'glibc')
+makedepends=('cargo' 'git')
+optdepends=('zenity: choose files in the gallery'
+            'inter-font: font of two themes'
+            'noto-fonts: font of two themes'
+            'ttf-jetbrains-mono: font of a theme and of the terminal profiles'
+            'gsfonts: font of a theme')
+provides=('hyprcus')
+conflicts=('hyprcus')
+source=('git+https://github.com/Zolb646/Hyprcus.git')
+sha256sums=('SKIP')
+
+pkgver() {
+    cd Hyprcus
+    git describe --long --tags | sed 's/^v//; s/\([^-]*-g\)/r\1/; s/-/./g'
+}
+
+build() {
+    cd Hyprcus
+    cargo build --locked --release --target-dir target
+}
+
+check() {
+    cd Hyprcus
+    cargo test --locked --release --target-dir target
+}
+
+package() {
+    cd Hyprcus
+    CARGO_TARGET_DIR=target DESTDIR="$pkgdir" PREFIX=/usr ./install
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

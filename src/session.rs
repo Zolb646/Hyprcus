@@ -67,15 +67,15 @@ pub fn starts_at_login(dir: &Path, dialect: Dialect) -> bool {
             if path.is_dir() {
                 return depth > 0 && search(&path, dialect, depth - 1);
             }
-            let (kind, comment) = match dialect {
-                Dialect::Conf => ("conf", "#"),
-                Dialect::Lua => ("lua", "--"),
+            let (kind, comment, key) = match dialect {
+                Dialect::Conf => ("conf", "#", "bind"),
+                Dialect::Lua => ("lua", "--", "hl.bind"),
             };
             path.extension().is_some_and(|x| x == kind)
                 && fs::read_to_string(path).is_ok_and(|s| {
                     s.lines().map(str::trim_start).any(|l| {
                         !l.starts_with(comment)
-                            && !l.contains("bind")
+                            && !l.starts_with(key)
                             && l.contains("hytheme")
                             && l.contains("resume")
                     })
@@ -86,11 +86,18 @@ pub fn starts_at_login(dir: &Path, dialect: Dialect) -> bool {
     search(dir, dialect, 3)
 }
 /// The line that makes a login bring the theme back.
-pub fn login_line(dialect: Dialect) -> &'static str {
+pub fn login_line(dialect: Dialect) -> String {
+    let program = program();
+    let usual = home().join(".local/bin/hytheme").canonicalize();
+    let name = if usual.is_ok_and(|p| p == program) {
+        "~/.local/bin/hytheme".into()
+    } else {
+        program.display().to_string()
+    };
     match dialect {
-        Dialect::Conf => "exec-once = ~/.local/bin/hytheme resume",
+        Dialect::Conf => format!("exec-once = {name} resume"),
         Dialect::Lua => {
-            r#"hl.on("hyprland.start", function() hl.exec_cmd("~/.local/bin/hytheme resume") end)"#
+            format!(r#"hl.on("hyprland.start", function() hl.exec_cmd("{name} resume") end)"#)
         }
     }
 }
@@ -338,7 +345,7 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     ensure!(gone(dir), "The last shell of this theme does not quit");
     furnish(dir)?;
     let log = fs::File::create(dir.join("shell.log"))?;
-    let mut launch = own_scope(qs(&dir.join("shell.qml"))?);
+    let mut launch = own_scope(qs(&dir.join("shell.qml")));
     // Only call async-signal-safe setsid between fork and exec.
     // Keep the shell alive after its launching terminal closes.
     unsafe {
@@ -595,7 +602,7 @@ fn login_line_counts_only_when_it_runs_resume() {
     put("hyprland.conf.bak", "exec-once = hytheme resume\n");
     assert!(!starts_at_login(dir, Conf));
     fs::create_dir(dir.join("parts")).unwrap();
-    put("parts/startup.conf", login_line(Conf));
+    put("parts/startup.conf", &login_line(Conf));
     assert!(starts_at_login(dir, Conf));
     // After the move to Lua the old files are no longer read.
     assert!(!starts_at_login(dir, Lua));
@@ -618,6 +625,11 @@ fn the_suggested_login_line_is_recognized() {
         fs::write(dir.path().join(name), login_line(dialect)).unwrap();
         assert!(starts_at_login(dir.path(), dialect), "{dialect:?}");
     }
+    // The folder names in the line are the user's own.
+    let dir = tempfile::tempdir().unwrap();
+    let line = "exec-once = /home/bindi/bin/hytheme resume";
+    fs::write(dir.path().join("a.conf"), line).unwrap();
+    assert!(starts_at_login(dir.path(), Dialect::Conf));
 }
 #[cfg(test)]
 #[test]

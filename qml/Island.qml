@@ -72,7 +72,7 @@ PanelWindow {
         signal trigger()
         implicitWidth:34;implicitHeight:34;radius:17
         color:over.hovered?island.look.accent:island.look.wash
-        Word {anchors.centerIn:parent;font.family:"Material Symbols Rounded";font.pixelSize:21;text:btn.icon;color:over.hovered?island.look.onAccent:island.look.ink}
+        Word {anchors.centerIn:parent;font.family:island.look.symbols;font.pixelSize:21;text:btn.icon;color:over.hovered?island.look.onAccent:island.look.ink}
         HoverHandler {id:over;cursorShape:Qt.PointingHandCursor}
         TapHandler {onTapped:btn.trigger()}
     }
@@ -113,7 +113,7 @@ PanelWindow {
                 Rectangle {
                     Layout.preferredHeight:island.detail?52:32;Layout.preferredWidth:height
                     color:island.shell.t.palette[1];radius:10
-                    Word {anchors.centerIn:parent;font.family:"Material Symbols Rounded";font.pixelSize:20;text:"\ue405";color:island.look.accent}
+                    Word {anchors.centerIn:parent;font.family:island.look.symbols;font.pixelSize:20;text:"\ue405";color:island.look.accent}
                     Image {anchors.fill:parent;sourceSize.width:128;source:island.player?.trackArtUrl??"";fillMode:Image.PreserveAspectCrop;asynchronous:true}
                 }
                 ColumnLayout {

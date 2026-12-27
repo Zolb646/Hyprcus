@@ -16,7 +16,9 @@ QtObject {
     readonly property color onAccent: on(accent)
     readonly property color onSecond: on(second)
     readonly property string family: installed(theme?.font ?? "Sans")
-    readonly property string symbols: "Material Symbols Rounded"
+    // The icons come with the shell, because few desktops have the full font.
+    readonly property FontLoader icons: FontLoader {source:"Symbols.ttf"}
+    readonly property string symbols: icons.name
     readonly property real round: theme?.radius ?? 12
     readonly property int pace: theme?.speed ? Math.max(160,Math.min(620,107*theme.speed)) : 0
     // Distributions ship the same family as "Inter" or "Inter Variable".

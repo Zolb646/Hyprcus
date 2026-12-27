@@ -1,4 +1,8 @@
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 fn cli(dir: &Path, args: &[&str], success: bool) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_hytheme"))
         .env("HYTHEME_HOME", dir.join("data"))
@@ -317,6 +321,9 @@ fn interface_colors_come_from_the_theme() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
     for file in fs::read_dir(dir).unwrap() {
         let path = file.unwrap().path();
+        if path.extension().is_none_or(|e| e != "qml") {
+            continue;
+        }
         // Look holds the fallback palette; Backdrop paints wallpapers.
         if ["Look.qml", "Backdrop.qml"]
             .iter()
@@ -369,15 +376,95 @@ fn saved_changes_stay_with_the_theme() {
 #[test]
 fn only_one_place_in_the_shell_gives_hyprland_orders() {
     // Hyprland takes orders in two languages, so a second place would work on half of them.
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
     let mut places = vec![];
-    for file in fs::read_dir(dir).unwrap() {
-        let path = file.unwrap().path();
-        for line in fs::read_to_string(&path).unwrap().lines() {
+    for (path, text) in shell_files() {
+        for line in text.lines() {
             if line.contains("Hyprland.dispatch(") || line.contains("hyprctl dispatch") {
                 places.push(format!("{}: {}", path.display(), line.trim()));
             }
         }
     }
     assert_eq!(places.len(), 1, "{places:#?}");
+}
+
+/// Every QML file with its text.
+fn shell_files() -> Vec<(PathBuf, String)> {
+    fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("qml"))
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "qml"))
+        .map(|path| (path.clone(), fs::read_to_string(&path).unwrap()))
+        .collect()
+}
+/// The characters a TrueType font has pictures for, read from its cmap table (format 4).
+fn characters(font: &[u8]) -> Vec<usize> {
+    let short = |at: usize| usize::from(u16::from_be_bytes([font[at], font[at + 1]]));
+    let long = |at: usize| (short(at) << 16) | short(at + 2);
+    let cmap = (0..short(4))
+        .map(|i| 12 + 16 * i)
+        .find(|&record| &font[record..record + 4] == b"cmap")
+        .map(|record| long(record + 8))
+        .unwrap();
+    let table = (0..short(cmap + 2))
+        .map(|i| cmap + long(cmap + 8 + 8 * i))
+        .find(|&table| short(table) == 4)
+        .unwrap();
+    let ends = short(table + 6);
+    (0..ends)
+        .step_by(2)
+        .flat_map(|i| short(table + 16 + ends + i)..=short(table + 14 + i))
+        .collect()
+}
+#[test]
+fn the_icons_come_with_the_shell() {
+    let font = Path::new(env!("CARGO_MANIFEST_DIR")).join("qml/Symbols.ttf");
+    let have = characters(&fs::read(font).unwrap());
+    let mut used = 0;
+    for (path, text) in shell_files() {
+        let name = path.display();
+        // Few desktops have the full font, and without it every icon is an empty box.
+        assert!(!text.contains("Material Symbols"), "{name}");
+        // assets/symbols.py finds icons only in their \uXXXX form.
+        let bare = |c: char| ('\u{e000}'..='\u{f8ff}').contains(&c);
+        assert!(!text.contains(bare), "{name}");
+        for code in text.split("\\u").skip(1) {
+            let Some(code) = code
+                .get(..4)
+                .and_then(|c| usize::from_str_radix(c, 16).ok())
+            else {
+                continue;
+            };
+            if code >= 0xe000 {
+                used += 1;
+                assert!(
+                    have.contains(&code),
+                    "{name}: run assets/symbols.py for {code:x}"
+                );
+            }
+        }
+    }
+    assert!(used > 30, "{used}");
+}
+#[test]
+fn a_lost_picture_costs_only_that_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    fs::create_dir_all(p.join("data/tweaks")).unwrap();
+    let wallpaper = |saved: &str| {
+        let own = serde_json::json!({"wallpaper": saved, "rounding": 27});
+        fs::write(p.join("data/tweaks/stillwater.json"), own.to_string()).unwrap();
+        let rows: serde_json::Value = serde_json::from_str(&cli(p, &["catalog"], true)).unwrap();
+        let rows = rows.as_array().unwrap();
+        let theme = &rows.iter().find(|r| r["key"] == "stillwater").unwrap()["theme"];
+        assert_eq!(theme["rounding"], 27, "{saved}");
+        PathBuf::from(theme["wallpaper"].as_str().unwrap())
+    };
+    let themes = Path::new(env!("CARGO_MANIFEST_DIR")).join("themes");
+    // The checkout it was chosen from is gone, but the program still has that picture.
+    assert_eq!(
+        wallpaper("/gone/Hyprcus/themes/rosenberg/wallpaper.jpg"),
+        themes.join("rosenberg/wallpaper.jpg")
+    );
+    // The user deleted their own picture. The theme shows the one it came with.
+    assert!(wallpaper("/gone/holiday.jpg").starts_with(themes.join("stillwater")));
 }

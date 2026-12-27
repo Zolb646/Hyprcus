@@ -21,7 +21,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: key.glyph
-            font.family: key.symbol ? "Material Symbols Rounded" : rail.shell.t.font
+            font.family: key.symbol ? rail.shell.look.symbols : rail.shell.look.family
             font.pixelSize: key.symbol ? 23 : 15
             font.weight: key.selected ? 700 : 500
             color: key.selected ? rail.shell.accent : rail.shell.fg

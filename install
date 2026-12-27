@@ -1,26 +1,66 @@
 #!/bin/sh
+# Build Hyprcus and copy it to PREFIX, by default ~/.local. The checkout is not needed afterwards.
+# Packages build it first and then run this with DESTDIR.
 set -eu
-root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
-cd "$root"
-bin=${PREFIX:-"$HOME/.local"}/bin
-apps=${XDG_DATA_HOME:-"$HOME/.local/share"}/applications
-entry="$apps/io.github.Zolb646.Hyprcus.desktop"
-mkdir -p "$bin" "$apps"
-if [ -e "$bin/hytheme" ] || [ -L "$bin/hytheme" ]; then
-    [ "$(readlink -f "$bin/hytheme")" = "$(readlink -f "$root/hytheme")" ] || { echo "Refusing to replace $bin/hytheme" >&2; exit 1; }
+umask 022
+CDPATH='' cd -- "$(dirname -- "$0")"
+fail() {
+    echo "$1" >&2
+    exit 1
+}
+prefix=${PREFIX:-"$HOME/.local"}
+case $prefix in /*) ;; *) fail "PREFIX has to be a full path" ;; esac
+dest=${DESTDIR:-}
+program=$prefix/bin/hytheme
+files=$prefix/share/hyprcus
+apps=$prefix/share/applications
+[ "$prefix" != "${HOME:-}/.local" ] || apps=${XDG_DATA_HOME:-"$HOME/.local/share"}/applications
+
+# Replace only what this script put there: a copy with its files or, up to 0.2, a link into a
+# checkout. A link that leads nowhere is nobody's program.
+refuse() { fail "Refusing to replace $1, which this installer did not put there"; }
+if [ -e "$dest$files" ] && { [ ! -f "$dest$files/qml/Desktop.qml" ] || [ -e "$dest$files/Cargo.toml" ]; }; then
+    refuse "$dest$files"
 fi
-cargo build --locked --release
-if [ ! -L "$bin/hytheme" ]; then ln -sT "$root/hytheme" "$bin/hytheme"; fi
-tmp=$(mktemp "$apps/.hyprcus.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
-cat >"$tmp" <<DESKTOP
+if [ -L "$dest$program" ]; then
+    (
+        cd -- "$dest$prefix/bin"
+        [ ! -e hytheme ] || [ -f "$(dirname -- "$(readlink hytheme)")/qml/Desktop.qml" ]
+    ) || refuse "$dest$program"
+elif [ -e "$dest$program" ] && [ ! -d "$dest$files" ]; then
+    refuse "$dest$program"
+fi
+
+target=${CARGO_TARGET_DIR:-target}
+[ -n "$dest" ] || cargo build --locked --release --target-dir "$target"
+[ -f "$target/release/hytheme" ] || fail "Build it first: cargo build --locked --release"
+
+mkdir -p "$dest$prefix/bin" "$dest$prefix/share" "$dest$apps"
+new=$(mktemp -d "$dest$prefix/share/.hyprcus.XXXXXX")
+trap 'rm -rf "$new" "$dest$program.new"' EXIT
+for part in qml themes assets/dock assets/hyprcus.svg assets/Symbols-LICENSE.txt \
+    previews/stillwater.png src/schema.json chrome-color LICENSE; do
+    mkdir -p "$new/$(dirname "$part")"
+    cp -R "$part" "$new/$part"
+done
+# A package manager removes its files by itself.
+[ -n "$dest" ] || cp uninstall "$new"
+chmod -R u=rwX,go=rX "$new"
+# The program may be running, so it is exchanged and not written over.
+cp "$target/release/hytheme" "$dest$program.new"
+chmod 755 "$dest$program.new"
+[ ! -e "$dest$files" ] || mv "$dest$files" "$new.old"
+mv "$new" "$dest$files"
+mv -fT "$dest$program.new" "$dest$program"
+rm -rf "$new.old"
+cat >"$dest$apps/io.github.Zolb646.Hyprcus.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Hyprcus
 GenericName=Hyprland Theme Manager
 Comment=Browse, customize and apply desktop themes
-Exec="$root/target/release/hytheme" gallery
-Icon=$root/assets/hyprcus.svg
+Exec="$program" gallery
+Icon=$files/assets/hyprcus.svg
 Terminal=false
 Categories=Settings;DesktopSettings;
 Keywords=Hyprland;Appearance;Theme;Wallpaper;
@@ -28,9 +68,15 @@ Actions=Sandbox;
 
 [Desktop Action Sandbox]
 Name=Preview in a separate session
-Exec="$root/target/release/hytheme" sandbox
+Exec="$program" sandbox
 DESKTOP
-chmod 644 "$tmp"
-if ! cmp -s "$tmp" "$entry"; then ln -T "$tmp" "$entry"; fi
-printf 'Installed %s and %s\n' "$bin/hytheme" "$entry"
-printf 'To bring your theme back at every login, add this line to your Hyprland config:\n  exec-once = %s resume\n' "$bin/hytheme"
+[ -z "$dest" ] || exit 0
+
+echo "Installed $program and $files"
+config=${XDG_CONFIG_HOME:-"$HOME/.config"}/hypr
+if ! grep -rqs --include='*.conf' --include='*.lua' 'hytheme resume' "$config"; then
+    line="exec-once = $program resume"
+    [ ! -f "$config/hyprland.lua" ] ||
+        line="hl.on(\"hyprland.start\", function() hl.exec_cmd(\"$program resume\") end)"
+    printf 'To bring your theme back at every login, add this line to your Hyprland config:\n  %s\n' "$line"
+fi

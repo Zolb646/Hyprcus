@@ -16,8 +16,36 @@ mod session;
 fn home() -> PathBuf {
     env::var_os("HOME").unwrap().into()
 }
+/// Linux adds " (deleted)" to the name of a program that an upgrade replaced while it runs.
+fn in_use(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|p| p.strip_suffix(" (deleted)")) {
+        Some(now) => now.into(),
+        None => path,
+    }
+}
+fn program() -> PathBuf {
+    in_use(env::current_exe().unwrap())
+}
+/// The folder with the shell, the themes and the pictures: installed beside the program, or the
+/// checkout it was built in.
+fn files_of(program: &Path, checkout: &Path) -> Option<PathBuf> {
+    let prefix = program.ancestors().nth(2);
+    prefix
+        .map(|prefix| prefix.join("share/hyprcus"))
+        .into_iter()
+        .chain(program.ancestors().skip(1).map(Path::to_path_buf))
+        .chain([checkout.to_path_buf()])
+        .find(|dir| dir.join("qml/Desktop.qml").is_file())
+}
 fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let program = program();
+    files_of(&program, Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap_or_else(|| {
+        eprintln!(
+            "Hyprcus cannot find its files. They belong in share/hyprcus beside the folder of {}. Install it again",
+            program.display()
+        );
+        std::process::exit(1)
+    })
 }
 fn data() -> PathBuf {
     env::var_os("HYTHEME_HOME")
@@ -36,16 +64,31 @@ fn quickshell() -> Command {
     let local = home().join(".local/bin/qs");
     Command::new(if local.is_file() { local } else { "qs".into() })
 }
-fn qs(path: &Path) -> Result<Command> {
+fn qs(path: &Path) -> Command {
     let mut cmd = quickshell();
     cmd.arg("-p")
         .arg(path)
-        .env("HC_BIN", env::current_exe()?)
+        .env("HC_BIN", program())
         .env("HC_ROOT", root())
         // Quickshell 0.2 leaves this in a shell it has restarted after a crash. Another shell
         // started from there would take itself for the crashed one and quit.
         .env_remove("__QUICKSHELL_CRASH_INFO_FD");
-    Ok(cmd)
+    cmd
+}
+fn on_path(name: &str) -> bool {
+    env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|d| d.join(name).is_file())
+}
+/// The font families a theme can ask for, in lower case. Nothing without fontconfig's tools.
+fn font_families() -> Option<Vec<String>> {
+    let out = Command::new("fc-list")
+        .args(["-f", "%{family}\n"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+    // Fontconfig picks a font for these by itself.
+    let generic = ["sans", "sans serif", "sans-serif", "serif", "monospace"];
+    let all = text.split(['\n', ',']).chain(generic);
+    Some(all.map(str::to_owned).collect())
 }
 #[derive(Parser)]
 #[command(version)]
@@ -179,7 +222,7 @@ fn save_as(k: &str, mut t: V) -> Result<()> {
     model::save(t, &data().join("themes").join(k))
 }
 fn gallery(key: &str, t: V) -> Result<()> {
-    Err(qs(&root().join("qml/Gallery.qml"))?
+    Err(qs(&root().join("qml/Gallery.qml"))
         .env("HC_KEY", key)
         .env("HC_EDIT", t.to_string())
         .exec()
@@ -225,7 +268,7 @@ hl.bind("SUPER + SHIFT + Escape", hl.dsp.exit())
             "WAYLAND_DISPLAY",
             PathBuf::from(env::var("XDG_RUNTIME_DIR")?).join(env::var("WAYLAND_DISPLAY")?),
         )
-        .env("HC_BIN", env::current_exe()?)
+        .env("HC_BIN", program())
         .env("XDG_RUNTIME_DIR", p)
         .env("HYTHEME_HOME", p.join("data"))
         .env("XDG_CONFIG_HOME", p.join("config"))
@@ -303,13 +346,10 @@ fn main() -> Result<()> {
                     "chromium-browser",
                 ]
                 .into_iter()
-                .find(|name| {
-                    env::split_paths(&env::var_os("PATH").unwrap_or_default())
-                        .any(|d| d.join(name).is_file())
-                })
+                .find(|name| on_path(name))
                 .unwrap_or("");
                 let dir = session::current()?.context("Apply a theme first")?;
-                return Err(qs(&root().join("qml/Chrome.qml"))?
+                return Err(qs(&root().join("qml/Chrome.qml"))
                     .env("HC_THEME", fs::read_to_string(dir.join("theme.json"))?)
                     .env("HC_FOLDER", folder)
                     .env("HC_BROWSER", browser)
@@ -426,15 +466,35 @@ fn main() -> Result<()> {
             let temp = tempfile::tempdir()?;
             let dialect = session::dialect();
             let file = temp.path().join(dialect.file());
+            let mut fonts = std::collections::BTreeMap::<String, Vec<String>>::new();
             for k in keys {
                 let t = model::load(&k)?;
                 fs::write(&file, model::fragment(&t, dialect)?)?;
                 session::verify(&file)?;
-                println!("{k} OK")
+                println!("{k} OK");
+                let font = t["font"].as_str().unwrap().into();
+                fonts.entry(font).or_default().push(k)
+            }
+            if matches!(cmd, Validate { .. }) {
+                return Ok(());
+            }
+            let have = font_families();
+            for (font, themes) in fonts {
+                let name = font.to_lowercase();
+                // Look.qml also takes the name some distributions give the same font.
+                let names = [format!("{name} variable"), name];
+                if have
+                    .as_ref()
+                    .is_some_and(|have| !names.iter().any(|n| have.contains(n)))
+                {
+                    println!("Missing font {font}, used by {}", themes.join(", "))
+                }
+            }
+            if !on_path("zenity") {
+                println!("Missing zenity, which the gallery needs to choose files")
             }
             // A sandbox has its own config, so the hint only fits the real session.
-            if matches!(cmd, Doctor)
-                && data() == home().join(".local/share/hytheme")
+            if data() == home().join(".local/share/hytheme")
                 && !session::starts_at_login(&session::hypr_dir(), dialect)
             {
                 println!(
@@ -590,4 +650,29 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+#[cfg(test)]
+#[test]
+fn the_files_are_found_where_the_program_is() {
+    let tmp = tempfile::tempdir().unwrap();
+    let files = |dir: &str| {
+        let dir = tmp.path().join(dir);
+        fs::create_dir_all(dir.join("qml")).unwrap();
+        fs::write(dir.join("qml/Desktop.qml"), "").unwrap();
+        dir
+    };
+    let program = tmp.path().join("code/target/release/hytheme");
+    let built_in = tmp.path().join("built-in");
+    assert_eq!(files_of(&program, &built_in), None);
+    files("built-in");
+    assert_eq!(files_of(&program, &built_in), Some(built_in.clone()));
+    // The checkout was moved after the build.
+    let checkout = files("code");
+    assert_eq!(files_of(&program, &built_in), Some(checkout));
+    let installed = files("code/target/share/hyprcus");
+    assert_eq!(files_of(&program, &built_in), Some(installed));
+    // `watch` and `keep` run on while an upgrade replaces the program.
+    for name in ["/usr/bin/hytheme", "/usr/bin/hytheme (deleted)"] {
+        assert_eq!(in_use(name.into()), Path::new("/usr/bin/hytheme"));
+    }
 }
