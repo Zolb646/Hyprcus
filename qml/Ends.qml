@@ -24,6 +24,8 @@ Item {
     readonly property int depth: vertical?46:32
     readonly property int pad: 14
     readonly property real span: Math.ceil((vertical?content.item?.implicitHeight:content.item?.implicitWidth)??0)
+    // A computer without wifi, sound and battery has nothing to show here while the clock is off.
+    readonly property bool empty: span===0
     // The length along the edge glides when the title changes; the first layout does not.
     property real reach: span+2*pad
     property bool settled: false
@@ -50,7 +52,7 @@ Item {
     }
     // A side edge already has the rail behind it.
     Glass {
-        anchors.fill:parent;visible:!ends.vertical
+        anchors.fill:parent;visible:!ends.vertical&&!ends.empty
         rim:ends.outline()
         close:"L"+(ends.finish?ends.reach:0)+" "+(ends.far?ends.depth:0)+"Z"
         fill:ends.look.bg;ink:ends.look.ink;tint:ends.look.accent;surface:ends.surface
@@ -82,8 +84,8 @@ Item {
         }
     }
     // Every status item opens the same page, so the whole end is one target, gaps and corner included.
-    HoverHandler {enabled:ends.finish;cursorShape:Qt.PointingHandCursor}
-    TapHandler {enabled:ends.finish;onTapped:ends.toggle("controls")}
+    HoverHandler {enabled:ends.finish&&!ends.empty;cursorShape:Qt.PointingHandCursor}
+    TapHandler {enabled:ends.finish&&!ends.empty;onTapped:ends.toggle("controls")}
     // A cell fills the whole depth, so the screen edge itself is a target.
     component Cell: Item {
         id:cell

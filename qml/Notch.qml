@@ -83,8 +83,8 @@ PanelWindow {
     Region {
         id:parts;item:body
         Region {item:win.vertical?spine:null}
-        Region {item:win.clear?first:null}
-        Region {item:win.clear?last:null}
+        Region {item:win.clear&&!first.empty?first:null}
+        Region {item:win.clear&&!last.empty?last:null}
     }
     Item {id:everything;anchors.fill:parent}
     MouseArea {
