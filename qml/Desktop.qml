@@ -63,6 +63,8 @@ ShellRoot {
     // while that one is unplugged. The wallpaper and the dock are on all of them.
     property string wanted: ""
     readonly property var main: Quickshell.screens.find(s=>s.name===wanted)??Quickshell.screens[0]??null
+    // The window is built anew on the other monitor, so an open page needs the keyboard again.
+    onMainChanged:if(panel)focusPanel()
     FileView {
         path:(Quickshell.env("HYTHEME_HOME")||Quickshell.env("HOME")+"/.local/share/hytheme")+"/monitor"
         watchChanges:true;printErrors:false
@@ -97,9 +99,7 @@ ShellRoot {
     }
     readonly property color tint: look.accent
     function focusPanel(){Qt.callLater(()=>{
-        if(notch)notches.instances[0]?.open_()
-        else if(panel==="apps")launcher.open()
-        else if(picking)picker.open()
+        (notch?notches:panels).instances[0]?.open_()
     })}
     onPanelChanged:if(panel)readLight.running=true
     readonly property bool bottom: edge==="bottom"
@@ -361,11 +361,10 @@ ShellRoot {
         }
     }
     Variants {
-        model:Quickshell.screens
+        model:root.t.dock!=="off"&&root.modules(root.t.pins).length>0?Quickshell.screens:[]
         PanelWindow {
             required property var modelData
             screen:modelData
-            visible:root.t.dock!=="off"&&root.modules(root.t.pins).length>0
             WlrLayershell.namespace:root.ns+"-dock"
             color:"transparent"
             anchors {bottom:root.t.dock==="bottom";left:root.t.dock==="left";right:root.t.dock==="right"}
@@ -446,163 +445,170 @@ ShellRoot {
         command:["sh","-c","for d in /sys/class/backlight/*; do test -r $d/brightness || continue; echo $((100 * $(cat $d/brightness) / $(cat $d/max_brightness))); break; done"]
         stdout:StdioCollector {onStreamFinished:root.light=Number(text.trim())}
     }
-    PanelWindow {
-        id:overlay
-        screen:root.main
-        visible:!root.notch&&root.panel!==""
-        color:"transparent"
-        WlrLayershell.namespace:root.ns+"-controls"
-        WlrLayershell.layer:WlrLayer.Overlay
-        WlrLayershell.keyboardFocus:root.byHover?WlrKeyboardFocus.None:WlrKeyboardFocus.Exclusive
-        exclusionMode:ExclusionMode.Ignore
-        anchors {top:true;bottom:true;left:true;right:true}
-        onVisibleChanged:if(visible){if(card.visible)card.forceActiveFocus();unfold.restart()}
-        MouseArea {anchors.fill:parent;onClicked:root.panel=""}
-        Inbox {shell:root;visible:!root.notch&&root.panel==="notifications"}
-        Switcher {id:picker;shell:root;visible:!root.notch&&root.picking}
-        Launcher {
-            id:launcher;look:root.look
-            onDismiss:root.panel=""
-            visible:root.panel==="apps"
-            anchors.centerIn:parent
-            compact:root.t.launcher==="list"
-            width:Math.min(parent.width-32, compact?520:684)
-            height:Math.min(parent.height-36,compact?519:511)
-        }
-        Rectangle {
-            id:card
-            visible:!root.picking&&root.panel!=="apps"&&root.panel!=="notifications"
-            width:Math.min(494,parent.width-32)
-            height:Math.min(parent.height-40,root.panel==="themes"?352:root.panel==="calendar"?384:root.panel==="media"?root.canScrub?174:134:root.panel===root.page?330:controls.implicitHeight+92)
-            x:root.vertical?(root.edge==="left"?88:parent.width-width-88):root.style==="retro"?12:(parent.width-width)/2
-            y:root.vertical?(parent.height-height)/2:root.bottom?parent.height-height-7:7
-            radius:root.square?6:root.look.round;color:root.look.bg;border.color:root.style==="cyberpunk"?root.accent:root.look.line
-            transformOrigin:root.bottom?Item.Bottom:Item.Top
-            NumberAnimation {id:unfold;target:card;property:"scale";from:.76;to:1;duration:root.t.speed?265:0;easing.type:Easing.OutCubic}
-            Behavior on height {NumberAnimation {duration:root.t.speed?180:0;easing.type:Easing.OutCubic}}
-            MouseArea {anchors.fill:parent}
-            HoverHandler {id:inside}
-            Timer {interval:450;running:overlay.visible&&root.byHover&&!inside.hovered;onTriggered:root.panel=""}
-            Keys.onPressed:e=>{
-                if(e.key===Qt.Key_Escape){root.panel="";e.accepted=true;return}
+    Variants {
+        id:panels
+        // The notch shows its own panels.
+        model:!root.notch&&root.main?[root.main]:[]
+        PanelWindow {
+            id:overlay
+            required property var modelData
+            screen:modelData
+            visible:root.panel!==""
+            function open_() {if(root.panel==="apps")launcher.open();else if(root.picking)picker.open()}
+            color:"transparent"
+            WlrLayershell.namespace:root.ns+"-controls"
+            WlrLayershell.layer:WlrLayer.Overlay
+            WlrLayershell.keyboardFocus:root.byHover?WlrKeyboardFocus.None:WlrKeyboardFocus.Exclusive
+            exclusionMode:ExclusionMode.Ignore
+            anchors {top:true;bottom:true;left:true;right:true}
+            onVisibleChanged:if(visible){if(card.visible)card.forceActiveFocus();unfold.restart()}
+            MouseArea {anchors.fill:parent;onClicked:root.panel=""}
+            Inbox {shell:root;visible:root.panel==="notifications"}
+            Switcher {id:picker;shell:root;visible:root.picking}
+            Launcher {
+                id:launcher;look:root.look
+                onDismiss:root.panel=""
+                visible:root.panel==="apps"
+                anchors.centerIn:parent
+                compact:root.t.launcher==="list"
+                width:Math.min(parent.width-32, compact?520:684)
+                height:Math.min(parent.height-36,compact?519:511)
             }
-            RowLayout {
-                id:tabs
-                visible:root.panel!=="media"
-                anchors {left:parent.left;right:parent.right;top:parent.top;margins:19}
-                spacing:7
-                Repeater {
-                    model:[...(root.player?["Media"]:[]),...(root.feature?[root.feature]:[]),"Controls","Themes"]
-                    Rectangle {
-                        required property string modelData
-                        property bool current:root.panel===modelData.toLowerCase()
-                        implicitWidth:tabName.implicitWidth+12;implicitHeight:32;color:"transparent"
-                        Caption {id:tabName;anchors.centerIn:parent;text:parent.modelData;font.weight:600;font.pixelSize:13;color:parent.current?root.tint:root.look.muted}
-                        Rectangle {anchors.bottom:parent.bottom;anchors.horizontalCenter:parent.horizontalCenter;width:tabName.width;height:2;color:root.tint;visible:parent.current}
-                        HoverHandler {cursorShape:Qt.PointingHandCursor}
-                        TapHandler {onTapped:root.show(parent.modelData.toLowerCase())}
-                    }
+            Rectangle {
+                id:card
+                visible:!root.picking&&root.panel!=="apps"&&root.panel!=="notifications"
+                width:Math.min(494,parent.width-32)
+                height:Math.min(parent.height-40,root.panel==="themes"?352:root.panel==="calendar"?384:root.panel==="media"?root.canScrub?174:134:root.panel===root.page?330:controls.implicitHeight+92)
+                x:root.vertical?(root.edge==="left"?88:parent.width-width-88):root.style==="retro"?12:(parent.width-width)/2
+                y:root.vertical?(parent.height-height)/2:root.bottom?parent.height-height-7:7
+                radius:root.square?6:root.look.round;color:root.look.bg;border.color:root.style==="cyberpunk"?root.accent:root.look.line
+                transformOrigin:root.bottom?Item.Bottom:Item.Top
+                NumberAnimation {id:unfold;target:card;property:"scale";from:.76;to:1;duration:root.t.speed?265:0;easing.type:Easing.OutCubic}
+                Behavior on height {NumberAnimation {duration:root.t.speed?180:0;easing.type:Easing.OutCubic}}
+                MouseArea {anchors.fill:parent}
+                HoverHandler {id:inside}
+                Timer {interval:450;running:overlay.visible&&root.byHover&&!inside.hovered;onTriggered:root.panel=""}
+                Keys.onPressed:e=>{
+                    if(e.key===Qt.Key_Escape){root.panel="";e.accepted=true;return}
                 }
-                Item {Layout.fillWidth:true}
-                Pill {title:"×";onPressed:root.panel=""}
-            }
-            Item {
-                anchors {top:root.panel==="media"?parent.top:tabs.bottom;topMargin:20;left:parent.left;right:parent.right;bottom:parent.bottom;leftMargin:24;rightMargin:24;bottomMargin:20}
-                ColumnLayout {
-                    anchors.fill:parent;visible:root.panel==="focus"
-                    Caption {text:root.counting?"FOCUS SESSION":root.remaining?"READY WHEN YOU ARE":"SESSION COMPLETE";font.letterSpacing:3;font.pixelSize:11;color:root.tint;Layout.alignment:Qt.AlignHCenter}
-                    Caption {text:root.stamp(root.remaining);font.pixelSize:70;font.weight:300;Layout.alignment:Qt.AlignHCenter}
-                    Row {Layout.alignment:Qt.AlignHCenter;spacing:8
-                        Pill {title:root.counting?"Pause":"Start";active:true;onPressed:root.toggleFocus()}
-                        Repeater {model:[5,25,50];Pill {required property int modelData;title:modelData+" min";onPressed:{root.counting=false;root.remaining=modelData*60}}}
-                    }
-                }
-                ColumnLayout {
-                    anchors.fill:parent;visible:root.panel==="calendar"
-                    property date month:clock.date
-                    id:calendar
-                    RowLayout {
-                        Caption {Layout.fillWidth:true;text:Qt.formatDateTime(calendar.month,"MMMM yyyy");font.pixelSize:22}
-                        Pill {title:"‹";onPressed:calendar.month=new Date(calendar.month.getFullYear(),calendar.month.getMonth()-1,1)}
-                        Pill {title:"Today";onPressed:calendar.month=clock.date}
-                        Pill {title:"›";onPressed:calendar.month=new Date(calendar.month.getFullYear(),calendar.month.getMonth()+1,1)}
-                    }
-                    GridLayout {
-                        columns:7;Layout.fillWidth:true;Layout.fillHeight:true
-                        Repeater {
-                            model:49
-                            Rectangle {
-                                required property int index
-                                readonly property date day:new Date(calendar.month.getFullYear(),calendar.month.getMonth(),index-6-(new Date(calendar.month.getFullYear(),calendar.month.getMonth(),1).getDay()+6)%7)
-                                property bool today:index>=7&&day.toDateString()===clock.date.toDateString()
-                                Layout.fillWidth:true;Layout.fillHeight:true;radius:8;color:today?root.tint:"transparent"
-                                Caption {anchors.centerIn:parent;text:parent.index<7?["M","T","W","T","F","S","S"][parent.index]:parent.day.getDate();color:parent.today?root.look.onAccent:parent.index<7?root.tint:parent.day.getMonth()===calendar.month.getMonth()?root.look.ink:root.look.muted}
-                            }
-                        }
-                    }
-                }
-                ListView {
-                    anchors.fill:parent;clip:true;visible:root.panel==="windows";spacing:4
-                    model:visible?root.windows:[]
-                    Caption {anchors.centerIn:parent;visible:!root.windows.length;text:"No open windows"}
-                    delegate:Rectangle {
-                        required property var modelData
-                        width:ListView.view.width;height:47;radius:5;color:rowHover.hovered?root.look.raised:root.look.surface
-                        Caption {anchors.fill:parent;anchors.margins:12;text:parent.modelData?.title||parent.modelData?.appId||"Window";verticalAlignment:Text.AlignVCenter}
-                        HoverHandler {id:rowHover;cursorShape:Qt.PointingHandCursor}
-                        TapHandler {onTapped:{const w=parent.modelData;root.panel="";w?.activate()}}
-                    }
-                }
-                GridLayout {
-                    anchors.fill:parent;visible:root.panel==="desktops";columns:5
+                RowLayout {
+                    id:tabs
+                    visible:root.panel!=="media"
+                    anchors {left:parent.left;right:parent.right;top:parent.top;margins:19}
+                    spacing:7
                     Repeater {
-                        model:root.t.workspace_count
-                        Rectangle {
-                            required property int index
-                            Layout.fillWidth:true;Layout.fillHeight:true;radius:12
-                            color:Hyprland.focusedWorkspace?.id===index+1?root.tint:spaceHover.hovered?root.look.raised:root.look.surface
-                            Caption {anchors.centerIn:parent;text:String(parent.index+1).padStart(2,"0");font.pixelSize:24;color:Hyprland.focusedWorkspace?.id===parent.index+1?root.look.onAccent:root.look.ink}
-                            HoverHandler {id:spaceHover;cursorShape:Qt.PointingHandCursor}
-                            TapHandler {onTapped:{root.visit(parent.index+1);root.panel=""}}
-                        }
-                    }
-                }
-                GridLayout {
-                    anchors.fill:parent;visible:root.panel==="start"
-                    columns:1
-                    Repeater {
-                        model:["apps","files","terminal","appearance","next"]
+                        model:[...(root.player?["Media"]:[]),...(root.feature?[root.feature]:[]),"Controls","Themes"]
                         Rectangle {
                             required property string modelData
-                            Layout.fillWidth:true;Layout.fillHeight:true
-                            color:tileHover.hovered?root.tint:Qt.alpha(root.tint,.11);radius:root.style==="retro"?0:17
-                            Caption {
-                                anchors.centerIn:parent
-                                text:({apps:"Applications",files:"Files",terminal:"Terminal",appearance:"Edit theme",controls:"Controls",next:"Next theme"})[parent.modelData]
-                                font.family:root.look.family;color:tileHover.hovered?root.look.onAccent:root.look.ink
-                            }
-                            HoverHandler {id:tileHover;cursorShape:Qt.PointingHandCursor}
-                            TapHandler {onTapped:root.action(parent.modelData)}
+                            property bool current:root.panel===modelData.toLowerCase()
+                            implicitWidth:tabName.implicitWidth+12;implicitHeight:32;color:"transparent"
+                            Caption {id:tabName;anchors.centerIn:parent;text:parent.modelData;font.weight:600;font.pixelSize:13;color:parent.current?root.tint:root.look.muted}
+                            Rectangle {anchors.bottom:parent.bottom;anchors.horizontalCenter:parent.horizontalCenter;width:tabName.width;height:2;color:root.tint;visible:parent.current}
+                            HoverHandler {cursorShape:Qt.PointingHandCursor}
+                            TapHandler {onTapped:root.show(parent.modelData.toLowerCase())}
                         }
                     }
+                    Item {Layout.fillWidth:true}
+                    Pill {title:"×";onPressed:root.panel=""}
                 }
-                ColumnLayout {
-                    anchors.fill:parent;visible:root.panel==="system";spacing:9
-                    Caption {text:"MEMORY   //   "+root.ram;font.family:"Monospace";color:root.tint;font.pixelSize:21}
-                    Row {
-                        spacing:3
-                        Repeater {model:40;Rectangle {required property int index;width:8;height:42;color:index*2.5<parseInt(root.ram)?root.tint:root.look.raised}}
+                Item {
+                    anchors {top:root.panel==="media"?parent.top:tabs.bottom;topMargin:20;left:parent.left;right:parent.right;bottom:parent.bottom;leftMargin:24;rightMargin:24;bottomMargin:20}
+                    ColumnLayout {
+                        anchors.fill:parent;visible:root.panel==="focus"
+                        Caption {text:root.counting?"FOCUS SESSION":root.remaining?"READY WHEN YOU ARE":"SESSION COMPLETE";font.letterSpacing:3;font.pixelSize:11;color:root.tint;Layout.alignment:Qt.AlignHCenter}
+                        Caption {text:root.stamp(root.remaining);font.pixelSize:70;font.weight:300;Layout.alignment:Qt.AlignHCenter}
+                        Row {Layout.alignment:Qt.AlignHCenter;spacing:8
+                            Pill {title:root.counting?"Pause":"Start";active:true;onPressed:root.toggleFocus()}
+                            Repeater {model:[5,25,50];Pill {required property int modelData;title:modelData+" min";onPressed:{root.counting=false;root.remaining=modelData*60}}}
+                        }
                     }
-                    Caption {text:"CLIENTS   "+root.windows.length+"     WORKSPACE   "+(Hyprland.focusedWorkspace?.id??1);font.family:"Monospace";color:root.t.palette[4]}
-                    Pill {title:"Switch window";onPressed:root.show("windows")}
-                }
-                Player {
-                    width:parent.width;visible:root.panel==="media"&&!!root.player
-                    shell:root;full:true
-                }
-                Controls {
-                    id:controls
-                    width:parent.width;visible:root.panel==="controls";shell:root
+                    ColumnLayout {
+                        anchors.fill:parent;visible:root.panel==="calendar"
+                        property date month:clock.date
+                        id:calendar
+                        RowLayout {
+                            Caption {Layout.fillWidth:true;text:Qt.formatDateTime(calendar.month,"MMMM yyyy");font.pixelSize:22}
+                            Pill {title:"‹";onPressed:calendar.month=new Date(calendar.month.getFullYear(),calendar.month.getMonth()-1,1)}
+                            Pill {title:"Today";onPressed:calendar.month=clock.date}
+                            Pill {title:"›";onPressed:calendar.month=new Date(calendar.month.getFullYear(),calendar.month.getMonth()+1,1)}
+                        }
+                        GridLayout {
+                            columns:7;Layout.fillWidth:true;Layout.fillHeight:true
+                            Repeater {
+                                model:49
+                                Rectangle {
+                                    required property int index
+                                    readonly property date day:new Date(calendar.month.getFullYear(),calendar.month.getMonth(),index-6-(new Date(calendar.month.getFullYear(),calendar.month.getMonth(),1).getDay()+6)%7)
+                                    property bool today:index>=7&&day.toDateString()===clock.date.toDateString()
+                                    Layout.fillWidth:true;Layout.fillHeight:true;radius:8;color:today?root.tint:"transparent"
+                                    Caption {anchors.centerIn:parent;text:parent.index<7?["M","T","W","T","F","S","S"][parent.index]:parent.day.getDate();color:parent.today?root.look.onAccent:parent.index<7?root.tint:parent.day.getMonth()===calendar.month.getMonth()?root.look.ink:root.look.muted}
+                                }
+                            }
+                        }
+                    }
+                    ListView {
+                        anchors.fill:parent;clip:true;visible:root.panel==="windows";spacing:4
+                        model:visible?root.windows:[]
+                        Caption {anchors.centerIn:parent;visible:!root.windows.length;text:"No open windows"}
+                        delegate:Rectangle {
+                            required property var modelData
+                            width:ListView.view.width;height:47;radius:5;color:rowHover.hovered?root.look.raised:root.look.surface
+                            Caption {anchors.fill:parent;anchors.margins:12;text:parent.modelData?.title||parent.modelData?.appId||"Window";verticalAlignment:Text.AlignVCenter}
+                            HoverHandler {id:rowHover;cursorShape:Qt.PointingHandCursor}
+                            TapHandler {onTapped:{const w=parent.modelData;root.panel="";w?.activate()}}
+                        }
+                    }
+                    GridLayout {
+                        anchors.fill:parent;visible:root.panel==="desktops";columns:5
+                        Repeater {
+                            model:root.t.workspace_count
+                            Rectangle {
+                                required property int index
+                                Layout.fillWidth:true;Layout.fillHeight:true;radius:12
+                                color:Hyprland.focusedWorkspace?.id===index+1?root.tint:spaceHover.hovered?root.look.raised:root.look.surface
+                                Caption {anchors.centerIn:parent;text:String(parent.index+1).padStart(2,"0");font.pixelSize:24;color:Hyprland.focusedWorkspace?.id===parent.index+1?root.look.onAccent:root.look.ink}
+                                HoverHandler {id:spaceHover;cursorShape:Qt.PointingHandCursor}
+                                TapHandler {onTapped:{root.visit(parent.index+1);root.panel=""}}
+                            }
+                        }
+                    }
+                    GridLayout {
+                        anchors.fill:parent;visible:root.panel==="start"
+                        columns:1
+                        Repeater {
+                            model:["apps","files","terminal","appearance","next"]
+                            Rectangle {
+                                required property string modelData
+                                Layout.fillWidth:true;Layout.fillHeight:true
+                                color:tileHover.hovered?root.tint:Qt.alpha(root.tint,.11);radius:root.style==="retro"?0:17
+                                Caption {
+                                    anchors.centerIn:parent
+                                    text:({apps:"Applications",files:"Files",terminal:"Terminal",appearance:"Edit theme",controls:"Controls",next:"Next theme"})[parent.modelData]
+                                    font.family:root.look.family;color:tileHover.hovered?root.look.onAccent:root.look.ink
+                                }
+                                HoverHandler {id:tileHover;cursorShape:Qt.PointingHandCursor}
+                                TapHandler {onTapped:root.action(parent.modelData)}
+                            }
+                        }
+                    }
+                    ColumnLayout {
+                        anchors.fill:parent;visible:root.panel==="system";spacing:9
+                        Caption {text:"MEMORY   //   "+root.ram;font.family:"Monospace";color:root.tint;font.pixelSize:21}
+                        Row {
+                            spacing:3
+                            Repeater {model:40;Rectangle {required property int index;width:8;height:42;color:index*2.5<parseInt(root.ram)?root.tint:root.look.raised}}
+                        }
+                        Caption {text:"CLIENTS   "+root.windows.length+"     WORKSPACE   "+(Hyprland.focusedWorkspace?.id??1);font.family:"Monospace";color:root.t.palette[4]}
+                        Pill {title:"Switch window";onPressed:root.show("windows")}
+                    }
+                    Player {
+                        width:parent.width;visible:root.panel==="media"&&!!root.player
+                        shell:root;full:true
+                    }
+                    Controls {
+                        id:controls
+                        width:parent.width;visible:root.panel==="controls";shell:root
+                    }
                 }
             }
         }
