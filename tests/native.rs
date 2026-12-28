@@ -135,6 +135,14 @@ fn schedule() {
         &["schedule", "--day", "missing", "--night", "base"],
         false,
     );
+    // Saving it again leaves nothing else behind.
+    cli(p, &["schedule", "--day", "base", "--night", "base"], true);
+    let mut names: Vec<_> = fs::read_dir(p.join("data"))
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["schedule.json", "themes"]);
 }
 
 #[test]

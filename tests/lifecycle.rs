@@ -3,12 +3,12 @@
 use std::{
     fs,
     io::{Read, Write},
-    os::unix::net::UnixListener,
+    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::{Child, Command, Output},
     sync::{Arc, Mutex},
     thread::sleep,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 mod common;
@@ -22,6 +22,9 @@ struct Desk {
     errors: String,
     // The open windows, as /clients lists them. Empty means none.
     clients: String,
+    // The workspace in use, and the programs that listen for events.
+    workspace: String,
+    listeners: Vec<UnixStream>,
 }
 struct Rig {
     tmp: tempfile::TempDir,
@@ -62,7 +65,17 @@ impl Rig {
                 "exit 1\n"
             },
         );
-        let desk = Arc::new(Mutex::new(Desk::default()));
+        let desk = Arc::new(Mutex::new(Desk {
+            workspace: "1".into(),
+            ..Desk::default()
+        }));
+        let events = UnixListener::bind(hypr.join(".socket2.sock")).unwrap();
+        let state = desk.clone();
+        std::thread::spawn(move || {
+            for stream in events.incoming() {
+                state.lock().unwrap().listeners.push(stream.unwrap());
+            }
+        });
         let socket = UnixListener::bind(hypr.join(".socket.sock")).unwrap();
         let (state, layers) = (desk.clone(), p.join("layers"));
         std::thread::spawn(move || {
@@ -79,6 +92,9 @@ impl Rig {
                     "/configerrors" => desk.errors.clone(),
                     "j/clients" if desk.clients.is_empty() => "[]".into(),
                     "j/clients" => desk.clients.clone(),
+                    "j/activeworkspace" => {
+                        format!("{{\"id\": {0}, \"name\": \"{0}\"}}", desk.workspace)
+                    }
                     "/reload" => {
                         desk.errors.clear();
                         "ok".into()
@@ -165,6 +181,51 @@ impl Rig {
         let list = fs::read_to_string(self.path("starts")).unwrap_or_default();
         list.lines().count()
     }
+    /// Day and night have a theme each, and workspace 3 has one of its own.
+    fn plan(&self) {
+        self.ok(&[
+            "schedule",
+            "--day",
+            "stillwater",
+            "--night",
+            "almond-blossom",
+            "--workspace",
+            "3=red-fuji",
+        ]);
+    }
+    /// Follow that schedule in a place where it is this hour now.
+    fn watch(&self, hour: i64) -> Watch {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let west = (now.as_secs() / 3600 % 24) as i64 - hour;
+        let log = fs::File::create(self.path("watch.log")).unwrap();
+        let mut cmd = self.command(&["watch"]);
+        cmd.env("TZ", format!("XXX{west:+}")).stderr(log);
+        Watch(cmd.spawn().unwrap())
+    }
+    /// What the program that follows the schedule has printed.
+    fn said(&self) -> String {
+        fs::read_to_string(self.path("watch.log")).unwrap()
+    }
+    fn tell(&self, event: &[u8]) {
+        let mut desk = self.desk.lock().unwrap();
+        desk.listeners.retain_mut(|l| l.write_all(event).is_ok());
+    }
+    fn visit(&self, workspace: &str) {
+        self.desk.lock().unwrap().workspace = workspace.into();
+        self.tell(format!("workspace>>{workspace}\n").as_bytes());
+    }
+    fn shows(&self, theme: &str) -> bool {
+        soon(|| self.ok(&["current"]) == theme)
+    }
+    /// Whether a visit to this workspace leaves the theme alone.
+    fn stays(&self, workspace: &str) -> bool {
+        self.take_log();
+        self.visit(workspace);
+        let looked = soon(|| !self.desk.lock().unwrap().log.is_empty());
+        // A switch would ask Hyprland for more right away.
+        sleep(Duration::from_millis(200));
+        looked && self.take_log().iter().all(|l| l == "j/activeworkspace")
+    }
     fn take_log(&self) -> Vec<String> {
         std::mem::take(&mut self.desk.lock().unwrap().log)
     }
@@ -175,6 +236,14 @@ impl Drop for Rig {
         for dir in self.generations() {
             let _ = fs::remove_dir_all(dir);
         }
+    }
+}
+/// A `hytheme watch` that ends with its test.
+struct Watch(Child);
+impl Drop for Watch {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 fn sent<'a>(log: &'a [String], start: &str) -> Vec<&'a str> {
@@ -524,6 +593,117 @@ fn a_shell_that_keeps_dying_is_given_up() {
         rig.ok(&["resume"]);
         assert!(alive(&rig.shell()), "{fault}");
     }
+}
+
+#[test]
+fn a_plain_apply_keeps_changes_it_cannot_use() {
+    let rig = Rig::new("0.57.2", "lua");
+    let file = rig.path("data/tweaks/stillwater.json");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    // The picture lies on a drive that is not there at the moment.
+    let own = r#"{"gap": 20, "wallpaper": "/media/drive/photo.png"}"#;
+    fs::write(&file, own).unwrap();
+    rig.ok(&["apply", "stillwater"]);
+    assert_eq!(fs::read_to_string(&file).unwrap_or_default(), own);
+    rig.ok(&["apply", "stillwater", "--original"]);
+    assert!(!file.exists());
+}
+#[test]
+fn a_schedule_has_to_exist_first() {
+    let rig = Rig::new("0.57.2", "lua");
+    let said = rig.fails(&["watch"]);
+    assert!(said.contains("hytheme schedule"), "{said}");
+}
+#[test]
+fn a_schedule_knows_day_from_night() {
+    let rig = Rig::new("0.53.3", "");
+    rig.plan();
+    let _watch = rig.watch(0);
+    assert!(rig.shows("almond-blossom"));
+}
+#[test]
+fn a_schedule_follows_the_workspace_and_ends_with_hyprland() {
+    let rig = Rig::new("0.57.2", "lua");
+    rig.plan();
+    let mut watch = rig.watch(12);
+    assert!(rig.shows("stillwater"));
+    rig.visit("3");
+    assert!(rig.shows("red-fuji"));
+    rig.visit("1");
+    assert!(rig.shows("stillwater"));
+    // A theme picked by hand stays until the schedule wants another one.
+    rig.ok(&["apply", "great-wave"]);
+    assert!(rig.stays("2"));
+    rig.visit("3");
+    assert!(rig.shows("red-fuji"));
+    // A child it left behind can hold the event socket open, so a program may still connect.
+    fs::remove_file(rig.path("run/hypr/test/.socket.sock")).unwrap();
+    rig.desk.lock().unwrap().listeners.clear();
+    assert!(soon(|| watch.0.try_wait().unwrap().is_some()));
+}
+/// Whether the schedule is still followed after this fault.
+fn goes_on_after(fault: impl FnOnce(&Rig)) -> bool {
+    let rig = Rig::new("0.57.2", "lua");
+    rig.plan();
+    let _watch = rig.watch(12);
+    assert!(rig.shows("stillwater"));
+    fault(&rig);
+    rig.visit("3");
+    rig.shows("red-fuji")
+}
+#[test]
+fn a_schedule_goes_on_after_a_cut_text() {
+    // Hyprland cuts the text of an event, also in the middle of a letter.
+    assert!(goes_on_after(|rig| rig.tell(b"windowtitle>>\xd0\n")));
+}
+#[test]
+fn a_schedule_goes_on_after_a_lost_connection() {
+    // Hyprland hangs up on a listener that falls behind.
+    assert!(goes_on_after(|rig| {
+        rig.desk.lock().unwrap().listeners.clear();
+    }));
+}
+#[test]
+fn a_schedule_goes_on_after_a_refused_theme() {
+    assert!(goes_on_after(|rig| {
+        rig.take_log();
+        rig.desk.lock().unwrap().refuse = true;
+        rig.visit("3");
+        let refused = || !sent(&rig.desk.lock().unwrap().log, "/eval ").is_empty();
+        assert!(soon(refused));
+        rig.desk.lock().unwrap().refuse = false;
+    }));
+}
+#[test]
+fn a_schedule_goes_on_after_a_broken_file() {
+    assert!(goes_on_after(|rig| {
+        fs::write(rig.path("data/schedule.json"), "{").unwrap();
+        rig.visit("2");
+        let named = soon(|| rig.said().contains("schedule.json"));
+        assert!(named, "{}", rig.said());
+        rig.plan();
+    }));
+}
+#[test]
+fn a_scheduled_theme_that_keeps_failing_is_given_up() {
+    let rig = Rig::new("0.57.2", "lua");
+    rig.plan();
+    let _watch = rig.watch(12);
+    assert!(rig.shows("stillwater"));
+    fs::write(rig.path("broken"), "").unwrap();
+    let tries = || rig.said().matches("Could not switch to red-fuji").count();
+    for round in 1..=3 {
+        rig.visit("3");
+        assert!(soon(|| tries() == round), "{round}: {}", rig.said());
+    }
+    let told = || sent(&rig.desk.lock().unwrap().log, "/notify ").len();
+    assert!(soon(|| told() == 1));
+    // Its look would come and go every minute.
+    assert!(rig.stays("3"));
+    fs::remove_file(rig.path("broken")).unwrap();
+    assert!(rig.stays("1"));
+    rig.visit("3");
+    assert!(rig.shows("red-fuji"));
 }
 
 #[test]

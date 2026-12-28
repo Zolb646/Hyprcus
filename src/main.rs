@@ -134,13 +134,15 @@ enum Action {
         dir: PathBuf,
     },
     Overview,
+    /// Follow the schedule until Hyprland ends.
     Watch,
+    /// Choose the themes for day, night and single workspaces.
     Schedule {
-        #[arg(long)]
+        #[arg(long, value_name = "THEME")]
         day: String,
-        #[arg(long)]
+        #[arg(long, value_name = "THEME")]
         night: String,
-        #[arg(long)]
+        #[arg(long, value_name = "NAME=THEME")]
         workspace: Vec<String>,
     },
     Launch {
@@ -644,7 +646,8 @@ fn main() -> Result<()> {
                 )
             }
             let path = session::switch("", Some((k, t.clone())), None)?;
-            if matches!(cmd, Apply(_)) && !o.eco && o.save_as.is_none() {
+            let changed = o.original || o.auto || o.wallpaper.is_some() || !o.set.is_empty();
+            if matches!(cmd, Apply(_)) && changed && !o.eco && o.save_as.is_none() {
                 model::remember(k, &t)?
             }
             if let Some(n) = o.live {

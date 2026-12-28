@@ -40,12 +40,16 @@ fn lock() -> Result<fs::File> {
 pub fn current() -> Result<Option<PathBuf>> {
     Ok(state()?.stack.pop())
 }
-pub fn ipc(request: &str) -> Result<String> {
+/// One of the sockets of the Hyprland this runs in.
+pub fn connect(name: &str) -> Result<UnixStream> {
     let socket = PathBuf::from(env::var("XDG_RUNTIME_DIR")?)
         .join("hypr")
         .join(env::var("HYPRLAND_INSTANCE_SIGNATURE").context("Run this inside Hyprland")?)
-        .join(".socket.sock");
-    let mut stream = UnixStream::connect(socket).context("Hyprland does not answer")?;
+        .join(name);
+    UnixStream::connect(socket).context("Hyprland does not answer")
+}
+pub fn ipc(request: &str) -> Result<String> {
+    let mut stream = connect(".socket.sock")?;
     stream.set_read_timeout(Some(Duration::from_secs(4)))?;
     stream.write_all(request.as_bytes())?;
     let mut s = String::new();

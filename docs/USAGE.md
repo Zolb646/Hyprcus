@@ -83,7 +83,11 @@ hytheme schedule --day studio --night evening --workspace 3=calm
 hytheme watch
 ```
 
-The optional foreground watcher listens for workspace changes and rechecks local time at one-minute intervals. Day is 07:00–19:00 local. The focused workspace takes precedence and changes the entire session. Stop with Ctrl+C. Eco removes blur, shadows, motion and desktop widgets and uses an opaque shell. Static preview writes the wallpaper to a new PNG. Gallery thumbnails use screenshots when available. Use a live preview for exact edits.
+`hytheme watch` follows the schedule until Hyprland ends or you stop it with Ctrl+C. Day is 07:00–19:00 local time. A workspace with a theme of its own comes before day and night and changes the whole session. A theme you pick by hand stays until the schedule asks for another one. If a theme fails three times, a notification says so and the watcher leaves it alone until then.
+
+To follow the schedule after every login, start `hytheme watch` the same way as `hytheme resume`, on a line of its own. Keep the `resume` line: `watch` changes themes, but it does not bring the last one back.
+
+Eco removes blur, shadows, motion and desktop widgets and uses an opaque shell. Static preview writes the wallpaper to a new PNG. Gallery thumbnails use screenshots when available. Use a live preview for exact edits.
 
 ### Session behavior
 
