@@ -75,8 +75,14 @@ PanelWindow {
     exclusionMode:ExclusionMode.Ignore
     anchors {top:true;bottom:true;left:true;right:true}
     WlrLayershell.namespace:shell.ns+"-notch"
-    // The top layer sits below fullscreen windows; panels and levels rise above them.
-    WlrLayershell.layer:open||level?WlrLayer.Overlay:WlrLayer.Top
+    // The top layer sits below fullscreen windows; panels and levels rise above them. Hyprland drops
+    // a change of the layer that comes before the window's first frame, so that frame is waited for.
+    property bool drawn: false
+    Connections {
+        target:win.drawn?null:everything.Window.window
+        function onFrameSwapped() {win.drawn=true}
+    }
+    WlrLayershell.layer:drawn&&(open||level)?WlrLayer.Overlay:WlrLayer.Top
     WlrLayershell.keyboardFocus:open&&!shell.byHover?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None
     mask:open?whole:parts
     Region {id:whole;item:everything}
