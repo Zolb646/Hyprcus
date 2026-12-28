@@ -1,6 +1,6 @@
 # Builds the newest Hyprcus on Arch Linux: cd packaging && makepkg -si
 pkgname=hyprcus-git
-pkgver=0.2.0.r0.gc48a242
+pkgver=0.1.3
 pkgrel=1
 pkgdesc='Theme manager for Hyprland with an island, a dock and a gallery'
 arch=('x86_64' 'aarch64')
