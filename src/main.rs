@@ -205,6 +205,11 @@ fn sandbox() -> Result<()> {
     ensure!(result.success(), "Sandbox exited with {result}");
     Ok(())
 }
+/// Whether a picture found in a folder can be a wallpaper. Icons and narrow strips, such as a
+/// screenshot of a bar, cannot. Two wide screens side by side are under 4:1.
+fn fills_screen(w: u32, h: u32) -> bool {
+    w.min(h) >= 360 && w <= h * 4 && h <= w * 3
+}
 fn main() -> Result<()> {
     use Action::*;
     let cmd = Cli::parse().cmd.unwrap_or(Gallery);
@@ -223,10 +228,14 @@ fn main() -> Result<()> {
         Pictures => {
             let mut paths = std::collections::BTreeSet::new();
             for key in model::list()? {
-                if let Ok(t) = model::load(&key)
-                    && t["wallpaper"] != ""
+                // A theme's own picture stays on offer after the user picked another one for it.
+                for t in [model::load(&key), model::stock(&key)]
+                    .into_iter()
+                    .flatten()
                 {
-                    paths.insert(model::wall(&t)?);
+                    if t["wallpaper"] != "" {
+                        paths.insert(model::wall(&t)?);
+                    }
                 }
             }
             for dir in [
@@ -247,6 +256,7 @@ fn main() -> Result<()> {
                                 .as_str(),
                             "png" | "jpg" | "jpeg" | "webp"
                         )
+                        && image::image_dimensions(&p).is_ok_and(|(w, h)| fills_screen(w, h))
                     {
                         paths.insert(p);
                     }
