@@ -286,13 +286,25 @@ PanelWindow {
                 side:22;visible:win.playing
                 x:win.vertical?(rest.width-width)/2:9;y:win.vertical?12:(rest.height-height)/2
             }
-            Loader {
-                visible:win.playing&&!win.timing
-                x:win.vertical?(rest.width-width)/2:rest.width-width-14;y:win.vertical?rest.height-height-14:(rest.height-height)/2
-                Component.onCompleted:setSource("Meter.qml",{
-                    node:Qt.binding(()=>win.shell.sink),live:Qt.binding(()=>rest.shown&&win.playing&&!win.timing),
-                    tint:Qt.binding(()=>win.look.accent)
-                })
+            // A step of the bars repaints the surface they are drawn on, many times a second. On this
+            // window that is the whole screen, so they have a small one of their own.
+            PopupWindow {
+                anchor.window:win
+                anchor.rect.x:Math.round((win.width+rest.width)/2)-implicitWidth-14
+                anchor.rect.y:(win.far?win.height-rest.height:0)+(rest.height-implicitHeight)/2
+                implicitWidth:bars.width;implicitHeight:bars.height
+                visible:!!bars.item&&rest.visible&&win.playing&&!win.timing
+                // Clicks go through to the island.
+                mask:Region {}
+                color:"transparent"
+                Loader {
+                    id:bars
+                    opacity:rest.opacity
+                    Component.onCompleted:setSource("Meter.qml",{
+                        node:Qt.binding(()=>win.shell.sink),live:Qt.binding(()=>rest.shown&&win.playing&&!win.timing),
+                        tint:Qt.binding(()=>win.look.accent)
+                    })
+                }
             }
             Row {
                 // Takes the place of the sound bars while music plays.

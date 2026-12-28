@@ -122,19 +122,13 @@ PanelWindow {
                     Word {Layout.fillWidth:true;text:island.shell.title}
                     Word {Layout.fillWidth:true;visible:island.detail;text:island.player?.trackArtist??"";font.pixelSize:12;color:island.look.muted}
                 }
-                Row {
-                    visible:!island.detail&&island.playing;spacing:3
-                    Repeater {model:4
-                        Rectangle {
-                            required property int index
-                            width:3;height:16;radius:2;color:island.look.accent
-                            SequentialAnimation on scale {
-                                running:island.visible&&island.motion&&island.playing&&!island.detail;loops:Animation.Infinite
-                                NumberAnimation {to:.35;duration:180+index*45}
-                                NumberAnimation {to:1;duration:240+index*37}
-                            }
-                        }
-                    }
+                Loader {
+                    id:bars
+                    visible:!island.detail&&island.playing
+                    Component.onCompleted:setSource("Meter.qml",{
+                        node:Qt.binding(()=>island.shell.sink),live:Qt.binding(()=>island.visible&&island.motion&&bars.visible),
+                        tint:Qt.binding(()=>island.look.accent)
+                    })
                 }
                 Button {visible:island.detail&&!!island.player?.canGoPrevious;icon:"\ue045";onTrigger:island.player?.previous()}
                 Button {visible:island.detail;icon:island.playing?"\ue034":"\ue037";onTrigger:island.player?.togglePlaying()}
