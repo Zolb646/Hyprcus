@@ -344,6 +344,15 @@ fn furnish(dir: &Path) -> Result<()> {
     }
     Ok(())
 }
+/// The wallpaper as this generation keeps it.
+fn picture(dir: &Path) -> PathBuf {
+    let jpeg = dir.join("wall.jpg");
+    if jpeg.is_file() {
+        jpeg
+    } else {
+        dir.join("wall.png")
+    }
+}
 fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     let tag = namespace(dir);
     // After a quick undo the last shell of this folder may still be quitting. Its layers carry
@@ -365,8 +374,12 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     }
     // A shell that is brought back would inherit these from the one that died.
     launch.env_remove("HC_PREVIOUS").env_remove("HC_SAME");
-    if let Some(old) = previous {
-        launch.env("HC_PREVIOUS", old.join("wall.png"));
+    let wall = picture(dir);
+    // Between two equal pictures there is no change to play.
+    if let Some(old) = previous
+        && fs::read(picture(old)).ok() != fs::read(&wall).ok()
+    {
+        launch.env("HC_PREVIOUS", picture(old));
         launch.env(
             "HC_SAME",
             if fs::read(old.join("id"))? == fs::read(dir.join("id"))? {
@@ -383,7 +396,7 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
         .env("HC_LUA", if dialect() == Dialect::Lua { "1" } else { "0" })
         .env("HC_KEY", fs::read_to_string(dir.join("id"))?)
         .env("HC_THEME", model::saved(dir)?.to_string())
-        .env("HC_WALL", dir.join("wall.png"))
+        .env("HC_WALL", wall)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
@@ -523,12 +536,16 @@ pub fn switch(
         fs::write(p.join("theme.json"), t.to_string())?;
         fs::write(p.join("id"), k)?;
         let img = model::wall(&t)?;
-        if t["wallpaper"] == "" {
-            fs::copy(img, p.join("wall.png"))?;
-        } else {
+        let (w, h) = image::image_dimensions(&img)?;
+        if w > 3840 || h > 2160 {
             image::open(img)?
                 .thumbnail(3840, 2160)
                 .save(p.join("wall.png"))?
+        } else {
+            let png = img
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("png"));
+            fs::copy(img, p.join(if png { "wall.png" } else { "wall.jpg" }))?;
         }
         s.stack.push(p.into());
         s.stack.drain(..s.stack.len().saturating_sub(KEEP));

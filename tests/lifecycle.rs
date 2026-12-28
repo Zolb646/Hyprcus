@@ -707,6 +707,34 @@ fn a_scheduled_theme_that_keeps_failing_is_given_up() {
 }
 
 #[test]
+fn a_switch_takes_the_wallpaper_as_it_is() {
+    let rig = Rig::new("0.57.2", "lua");
+    let last = || rig.stack().pop().unwrap();
+    let before = || {
+        let log = fs::read_to_string(last().join("shell.log")).unwrap();
+        let line = log.lines().find_map(|l| l.strip_prefix("before: "));
+        PathBuf::from(line.unwrap())
+    };
+    rig.ok(&["apply", "red-fuji"]);
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("themes/red-fuji/wallpaper.jpg");
+    assert!(fs::read(last().join("wall.jpg")).unwrap() == fs::read(own).unwrap());
+    // From a picture to the same picture there is no change to play.
+    rig.ok(&["apply", "red-fuji", "--set", "margin=20"]);
+    assert_eq!(before(), Path::new(""));
+    let old = last();
+    rig.ok(&["apply", "stillwater"]);
+    assert_eq!(before(), old.join("wall.jpg"));
+    // Only one that is larger than any screen needs is made smaller. Qt may not know WebP.
+    for (name, w, shown) in [("large.png", 4000, 3840), ("small.webp", 64, 64)] {
+        let file = rig.path(name);
+        image::RgbImage::new(w, 50).save(&file).unwrap();
+        rig.ok(&["apply", "red-fuji", "--wallpaper", file.to_str().unwrap()]);
+        let size = image::image_dimensions(last().join("wall.png")).unwrap();
+        assert_eq!(size.0, shown, "{name}");
+    }
+}
+
+#[test]
 fn an_undo_after_the_program_moved_saves_no_change() {
     let rig = Rig::new("0.57.2", "lua");
     rig.ok(&["apply", "stillwater"]);
