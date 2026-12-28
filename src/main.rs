@@ -37,11 +37,19 @@ fn quickshell() -> Command {
     let local = home().join(".local/bin/qs");
     Command::new(if local.is_file() { local } else { "qs".into() })
 }
+/// Linux adds " (deleted)" to the path of a running program whose file was replaced, as an update
+/// does. The shell keeps this path for as long as it runs, so it needs the one the new file has.
+fn program(exe: PathBuf) -> PathBuf {
+    match exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")) {
+        Some(path) if !exe.exists() => path.into(),
+        _ => exe,
+    }
+}
 fn qs(path: &Path) -> Result<Command> {
     let mut cmd = quickshell();
     cmd.arg("-p")
         .arg(path)
-        .env("HC_BIN", env::current_exe()?)
+        .env("HC_BIN", program(env::current_exe()?))
         .env("HC_ROOT", root());
     Ok(cmd)
 }
@@ -191,7 +199,7 @@ fn sandbox() -> Result<()> {
             "WAYLAND_DISPLAY",
             PathBuf::from(env::var("XDG_RUNTIME_DIR")?).join(env::var("WAYLAND_DISPLAY")?),
         )
-        .env("HC_BIN", env::current_exe()?)
+        .env("HC_BIN", program(env::current_exe()?))
         .env("XDG_RUNTIME_DIR", p)
         .env("HYTHEME_HOME", p.join("data"))
         .env("XDG_CONFIG_HOME", p.join("config"))
@@ -560,4 +568,17 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replaced_program_keeps_its_path() {
+        let gone = PathBuf::from("/opt/hyprcus/hytheme (deleted)");
+        assert_eq!(program(gone), Path::new("/opt/hyprcus/hytheme"));
+        let here = env::current_exe().unwrap();
+        assert_eq!(program(here.clone()), here);
+    }
 }
