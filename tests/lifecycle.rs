@@ -741,6 +741,33 @@ fn a_switch_takes_the_wallpaper_as_it_is() {
 }
 
 #[test]
+fn a_picture_already_prepared_is_not_prepared_again() {
+    let rig = Rig::new("0.57.2", "lua");
+    let last = || rig.stack().pop().unwrap();
+    let maps = ["tone", "lines.png", "drawn.png", "filled.png"];
+    rig.ok(&["apply", "red-fuji"]);
+    // Marked, so a copy can be told from a new one.
+    for name in maps {
+        fs::write(last().join(name), format!("0.5{name}")).unwrap();
+    }
+    let marked =
+        |name: &str| fs::read(last().join(name)).unwrap() == format!("0.5{name}").as_bytes();
+    rig.ok(&["apply", "red-fuji", "--set", "margin=20"]);
+    assert!(maps.iter().all(|m| marked(m)));
+    assert!(last().join("wall.jpg").is_file());
+    // Another picture has maps of its own, and the first one is still known after it.
+    rig.ok(&["apply", "stillwater"]);
+    assert!(!maps.iter().any(|m| marked(m)));
+    rig.ok(&["apply", "red-fuji"]);
+    assert!(maps.iter().all(|m| marked(m)));
+    // A copy with a file missing is of no use.
+    for old in rig.stack() {
+        let _ = fs::remove_file(old.join("filled.png"));
+    }
+    rig.ok(&["apply", "red-fuji", "--set", "margin=22"]);
+    assert!(!maps.iter().any(|m| marked(m)));
+}
+#[test]
 fn an_undo_after_the_program_moved_saves_no_change() {
     let rig = Rig::new("0.57.2", "lua");
     rig.ok(&["apply", "stillwater"]);

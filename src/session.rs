@@ -538,6 +538,44 @@ fn sync_panels() {
     }
 }
 
+// Puts the wallpaper into a new generation, with its brightness and the maps that draw it.
+// A kept generation with the same picture has them already.
+fn wallpaper(t: &V, kept: &[PathBuf], dir: &Path) -> Result<()> {
+    let img = model::wall(t)?;
+    let sketched = t["wallpaper"] != "" && t["reveal"] == "sketch";
+    let files = ["tone", "lines.png", "drawn.png", "filled.png"];
+    let files = &files[..if sketched { 4 } else { 1 }];
+    let bytes = fs::read(&img)?;
+    let same = |old: &&PathBuf| {
+        let wall = picture(old);
+        files.iter().all(|f| old.join(f).is_file())
+            && wall.metadata().is_ok_and(|m| m.len() == bytes.len() as u64)
+            && fs::read(wall).is_ok_and(|b| b == bytes)
+    };
+    if let Some(old) = kept.iter().rev().find(same) {
+        let wall = picture(old);
+        fs::copy(&wall, dir.join(wall.file_name().context("No wallpaper")?))?;
+        for f in files {
+            fs::copy(old.join(f), dir.join(f))?;
+        }
+        return Ok(());
+    }
+    let mut picture = image::open(&img)?;
+    if picture.width() > 3840 || picture.height() > 2160 {
+        picture = picture.thumbnail(3840, 2160);
+        picture.save(dir.join("wall.png"))?
+    } else {
+        let png = img
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("png"));
+        fs::write(dir.join(if png { "wall.png" } else { "wall.jpg" }), bytes)?;
+    }
+    if sketched {
+        sketch::maps(&picture, dir)?;
+    }
+    fs::write(dir.join("tone"), sketch::tone(&picture).to_string())?;
+    Ok(())
+}
 pub fn switch(
     action: &str,
     new: Option<(&str, V)>,
@@ -561,25 +599,14 @@ pub fn switch(
         let dialect = dialect();
         let fragment = p.join(dialect.file());
         fs::write(&fragment, model::fragment(&t, dialect)?)?;
-        verify(&fragment)?;
-        adapters::render(&t, p)?;
+        std::thread::scope(|side| {
+            let wallpaper = side.spawn(|| wallpaper(&t, &s.stack, p));
+            verify(&fragment)?;
+            adapters::render(&t, p)?;
+            wallpaper.join().expect("the wallpaper thread")
+        })?;
         fs::write(p.join("theme.json"), t.to_string())?;
         fs::write(p.join("id"), k)?;
-        let img = model::wall(&t)?;
-        let mut picture = image::open(&img)?;
-        if picture.width() > 3840 || picture.height() > 2160 {
-            picture = picture.thumbnail(3840, 2160);
-            picture.save(p.join("wall.png"))?
-        } else {
-            let png = img
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("png"));
-            fs::copy(img, p.join(if png { "wall.png" } else { "wall.jpg" }))?;
-        }
-        if t["wallpaper"] != "" && t["reveal"] == "sketch" {
-            sketch::maps(&picture, p)?;
-        }
-        fs::write(p.join("tone"), sketch::tone(&picture).to_string())?;
         s.stack.push(p.into());
         s.stack.drain(..s.stack.len().saturating_sub(KEEP));
         made = Some(temp)
