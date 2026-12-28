@@ -2,7 +2,7 @@
 
 ## Install and try
 
-Use a persistent checkout on a Linux Wayland desktop. Run the installer as your regular user.
+Run the installer as your regular user, on a Linux Wayland desktop.
 
 ```sh
 ./install
@@ -10,12 +10,18 @@ hytheme doctor
 hytheme sandbox
 ```
 
-The installer builds a release binary, links `~/.local/bin/hytheme` and registers **Hyprcus** with your desktop launcher. Rebuild after moving the checkout. If that directory is outside PATH, use `./hytheme`. If you used the [first version](LEGACY.md), which copied files into `~/.config`, `./restore` puts your own files back.
+The installer builds the program, puts it at `~/.local/bin/hytheme` with its files in `~/.local/share/hyprcus`, and registers **Hyprcus** with your desktop launcher. The checkout is not needed afterwards. Run `./install` again to update, then apply a theme to load the new version. Set `PREFIX` to install somewhere else. On Arch, `cd packaging && makepkg -si` builds a package instead. If you used the [first version](LEGACY.md), which copied files into `~/.config`, `./restore` puts your own files back.
 
-Hyprland starts nothing on its own, so a theme is gone after a reboot until something starts it. Add this line to `~/.config/hypr/hyprland.conf` to bring back the last theme at every login. `hytheme doctor` tells you when the line is missing.
+Hyprland starts nothing on its own, so a theme is gone after a reboot until something starts it. Add one line to your Hyprland config to bring back the last theme at every login. `hytheme doctor` prints it when it is missing.
 
 ```ini
+# ~/.config/hypr/hyprland.conf
 exec-once = ~/.local/bin/hytheme resume
+```
+
+```lua
+-- ~/.config/hypr/hyprland.lua
+hl.on("hyprland.start", function() hl.exec_cmd("~/.local/bin/hytheme resume") end)
 ```
 
 **Start with sandbox** if you use Waybar, Islet or another shell. It opens a nested compositor and a gallery with disposable theme storage. Close the nested window to exit. Export wanted presets before leaving. The nested session isolates appearance and IPC, but apps still have your user privileges and may access your home and hardware. Avoid lock, brightness and audio tests there. Use one session per data directory.
@@ -54,9 +60,9 @@ Hover over active playback for transport buttons. Click the title to expand, mid
 
 ## Dependencies and scope
 
-Use Rust 1.89+ with Cargo, Quickshell (tested with 0.3.2 as `qs`), Qt 6 Quick Controls, Wayland and Hyprland 0.53.x. Sandbox uses dbus-run-session. Zenity supplies the native file and color dialogs. The integrated launcher uses Quickshell DesktopEntries. The terminal button opens the terminal named in `$TERMINAL`, or else the first of Foot, Kitty, Ghostty and Alacritty that is installed. Wofi remains an optional external adapter. Install these separately using your distribution's packages.
+Use Rust 1.89+ with Cargo, Quickshell as `qs` (0.3.2, or 0.2.1 as Fedora packages it), Qt 6 Quick Controls, Wayland and Hyprland 0.53 or newer. Sandbox uses dbus-run-session. Zenity supplies the native file and color dialogs. The integrated launcher uses Quickshell DesktopEntries. The terminal button opens the terminal named in `$TERMINAL`, or else the first of Foot, Kitty, Ghostty and Alacritty that is installed. Wofi remains an optional external adapter. Install these separately using your distribution's packages.
 
-- Check distribution availability. The tested host is Ubuntu with Hyprland 0.53.3. Arch and Fedora are untested. Other versions are gated for live changes. Current Lua configurations need a separate backend, see [research](PLAN.md). Do not downgrade a working compositor to try this software.
+Hyprcus asks the running Hyprland which config language it uses and speaks that one, so a theme survives an upgrade from `hyprland.conf` to `hyprland.lua`. It refuses to change anything on versions before 0.53. It is used every day on Ubuntu with 0.53.3 and tested on Arch with 0.57.2, there without a real screen.
 
 ## Commands
 
@@ -97,7 +103,7 @@ Eco removes blur, shadows, motion and desktop widgets and uses an opaque shell. 
 
 ### Session behavior
 
-Switching reloads the on-disk Hyprland config, then sources a verified appearance fragment. This can run existing `exec` directives again and clear other runtime-only changes. Check your config first. No keybinding, monitor or input directives are generated. Existing panels and daemons are left running and may overlap. The shell targets one compositor-selected output. A manual reload clears overrides. Run `hytheme resume` to reapply the saved generation after reload or login. Optional bindings for Hyprland 0.53, if unused:
+Switching does not reload your Hyprland config. Hyprcus checks an appearance fragment, hands it to the running Hyprland and starts its shell, so your `exec` lines do not run again. Only `hytheme reset`, and recovery after a failed switch, reload the config. When you save your config and Hyprland reloads it, the look of the theme comes back by itself. `hytheme resume` brings a theme back after login. No keybinding, monitor or input settings are touched. Panels and daemons that already run are left alone and may overlap. Optional bindings for `hyprland.conf`, if unused:
 
 ```ini
 bind = SUPER CTRL, U, exec, ~/.local/bin/hytheme switcher
@@ -105,6 +111,16 @@ bind = SUPER SHIFT, U, exec, ~/.local/bin/hytheme overview
 bind = SUPER ALT, U, exec, ~/.local/bin/hytheme wallpapers
 bind = SUPER ALT, N, exec, ~/.local/bin/hytheme notifications
 bind = SUPER CTRL, N, exec, ~/.local/bin/hytheme next
+```
+
+The same for `hyprland.lua`:
+
+```lua
+hl.bind("SUPER + CTRL + U", hl.dsp.exec_cmd("~/.local/bin/hytheme switcher"))
+hl.bind("SUPER + SHIFT + U", hl.dsp.exec_cmd("~/.local/bin/hytheme overview"))
+hl.bind("SUPER + ALT + U", hl.dsp.exec_cmd("~/.local/bin/hytheme wallpapers"))
+hl.bind("SUPER + ALT + N", hl.dsp.exec_cmd("~/.local/bin/hytheme notifications"))
+hl.bind("SUPER + CTRL + N", hl.dsp.exec_cmd("~/.local/bin/hytheme next"))
 ```
 
 ### Chrome setup
@@ -136,4 +152,4 @@ Terminals get their colors as options on the command line. The other adapters re
 
 Changes you apply to a theme, from the gallery or with `--set` and `--wallpaper`, are saved in `~/.local/share/hytheme/tweaks` and used whenever that theme is applied again. The theme itself is not edited. `--eco` and previews are not saved.
 
-Run `hytheme rollback` to restore the previous generation, or `hytheme reset` to return to the on-disk configuration. If the compositor is unhealthy, exit the watcher and restart the session without resume. The CLI writes state to `~/.local/share/hytheme`, or to the absolute path in `HYTHEME_HOME`. Each generation includes a private copy of the standard hypr/hyprland.conf when present. Includes and alternate config entry points are never rewritten or backed up. Generations can contain private data and accumulate until manually archived. Never upload the state directory. Export only reviewed presets. To uninstall, reset and remove the installed symlink and io.github.Zolb646.Hyprcus.desktop entry from your user applications directory.
+Run `hytheme rollback` to restore the previous generation, or `hytheme reset` to return to the on-disk configuration. If the compositor is unhealthy, exit the watcher and restart the session without resume. The CLI writes state to `~/.local/share/hytheme`, or to the absolute path in `HYTHEME_HOME`. Your Hyprland config is never written to. The last six generations are kept for rollback and older ones are removed. They can contain private data, so never upload the state directory. Export only reviewed presets. To uninstall, run `~/.local/share/hyprcus/uninstall`. It takes the theme off, removes the program and its files, and keeps your own themes and saved changes.

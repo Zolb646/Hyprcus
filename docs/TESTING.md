@@ -1,16 +1,25 @@
-# Native verification
+# Testing
 
-Run from a persistent checkout with Rust, Quickshell and compatible Hyprland installed.
+You need Rust. The tests start no desktop and do not touch yours.
 
 ```sh
-./install
 cargo fmt --check
 cargo clippy --release --all-targets -- -D warnings
 cargo test --release
-./hytheme doctor
-./hytheme sandbox
 ```
 
-The offline integration tests check package round trips, malformed documents and schedule creation. For live testing install jq and use a disposable nested 0.53.x compositor with its own XDG_RUNTIME_DIR under /tmp, independent XDG_CONFIG_HOME, Wayland socket, HYPRLAND_INSTANCE_SIGNATURE and HYTHEME_HOME set to $XDG_RUNTIME_DIR/data. Run `HYTHEME_TEST=isolated bash tests/native-live.sh` only inside that session. It resets themes, creates two temporary presets and applies both, checks each feature panel, reserved space, bindings and rounding, exercises timed preview, deliberately fails shell startup and verifies recovery, then stops the shell and reloads the config the way a new login would and checks that `hytheme resume` restores the theme. An expected Quickshell failure is printed.
+They cover theme packages, malformed documents, the installer, schedules, both config languages and the switch itself, including the failures: a refused fragment, a shell that does not start, an upgrade of Hyprland with a saved theme. A small stand-in answers for Hyprland. No test runs the QML, so look at a change there yourself: `./hytheme sandbox` opens the gallery in a window of its own.
 
-For a manual GUI check, launch the desktop entry, press Ctrl+Enter, close the gallery and confirm the bar and dock remain. Run hytheme reset to return to baseline. Test notifications, media, hardware keys and authentication only on appropriate hardware. No multi-monitor, non-Ubuntu or Lua backend certification.
+## A live test
+
+`tests/native-live.sh` needs jq and a Hyprland that may be thrown away, never the one you work in. Start one nested or in a container with
+
+- its own `XDG_RUNTIME_DIR` under `/tmp`,
+- `HYTHEME_HOME` set to `$XDG_RUNTIME_DIR/data`,
+- its own `XDG_CONFIG_HOME`, Wayland socket and `HYPRLAND_INSTANCE_SIGNATURE`.
+
+Inside it, run `HYTHEME_TEST=isolated bash tests/native-live.sh`. It switches themes, opens each panel, tries the timed preview, makes a shell fail on purpose and checks that the theme comes back after a new login. One Quickshell error in the output is expected.
+
+## What has been tried
+
+Hyprland 0.57 with a Lua config on Arch, and 0.53 with `hyprland.conf` on Ubuntu. Of Fedora only its Quickshell 0.2.1 has been tried, with the Hyprland from Arch. The Wi-Fi and Bluetooth lists have been tried with stand-ins for NetworkManager and BlueZ. Try notifications, media keys and both radios on real hardware.

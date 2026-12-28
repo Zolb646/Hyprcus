@@ -1,4 +1,7 @@
 # Delivery plan
+
+The plan of the first native version, kept for reference. [Architecture](ARCHITECTURE.md) describes what was built.
+
 1. Compare scheme generators with a composable session. Pin the compositor protocol and preserve a baseline.
 2. Build strict theme resolution, data-only packages, generation storage, adapters and a CLI. Test invalid input, inheritance and transaction failures.
 3. Compose an independent GTK layer shell and a gallery on the same document model. Test all eight layouts, keyboard actions and visual controls.

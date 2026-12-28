@@ -1,11 +1,37 @@
-# Hyprcus 2 architecture
+# Hyprcus architecture
 
-Cargo builds one Rust executable. The application launcher starts its gallery command. The editor and the active shell are independent Quickshell processes.
+Cargo builds one Rust executable, `hytheme`. The gallery and the active shell are separate Quickshell processes that it starts. The QML files, themes and assets are installed next to it, and the program finds them from its own place.
 
-- src/main.rs provides Clap commands, JSON catalog output, image palette sampling and a nested preview environment. qml/Gallery.qml sends argument arrays to the binary. The catalog and editor use the same validated model. Zenity supplies file and color dialogs. src/color.rs picks the automatic palette from the image's main hues and keeps text and accents readable. qml/Look.qml turns a palette into the colors every surface uses. Export exports a saved theme, so save edited drafts first.
-- src/model.rs resolves local inheritance to a maximum depth of twelve, validates untrusted fields against src/schema.json and generates allowlisted compositor properties. Imported packages cannot inject QML, shell commands or raw configuration fragments. Stillwater is bundled. The create command starts from schema defaults. Themes without a wallpaper use a solid fill from the first palette color.
-- src/session.rs checks Hyprland 0.53.x through its Unix socket, stages a private directory, validates the fragment using Hyprland --verify-config and reloads the on-disk baseline before sourcing a fragment. Existing exec directives may run again. Runtime-only overrides can be lost. Standard hyprland.conf is copied when present. Included files are never modified. src/adapters.rs writes opt-in configs for compatible applications.
-- An exclusive lock serializes changes. The old shell remains alive until both new layer namespaces appear and session.json has been replaced atomically. Failure attempts to reload the previous fragment. Saved generations contain QML, a PNG, metadata and optional private baseline data. Keep HYTHEME_HOME private. Use one directory per compositor. Restart after an update with apply to load the latest QML. Neither abrupt termination nor IPC loss guarantees recovery. Use rollback after an interrupted preview.
-- qml/Desktop.qml subscribes to Hyprland workspace and focus changes, PipeWire, UPower and MPRIS. SystemClock has minute precision. Only configurations showing memory sample /proc/meminfo every five seconds. With shell set to notch, qml/Notch.qml owns one surface for every panel and the bar window stays as a transparent strip that reserves space. Both follow the theme's edge, and qml/Stage.qml draws the same outline for the gallery preview. There is no periodic hyprctl or playerctl command. src/schedule.rs runs only on request and listens to the Hyprland event socket with a one-minute clock check.
-- Sandbox uses separate XDG directories and a D-Bus session. It is a display preview with the same user permissions. Media, portals and PipeWire may be unavailable. Existing desktop daemons are never terminated.
-- Native v2 is an alpha. The shell has a built-in application launcher and opens the terminal the user has. Some legacy settings, particularly hover style, hardware OSD and notification controls, have limited or no native effect. GTK and Qt adapters affect explicitly launched apps only.
+## The program
+
+- `src/main.rs` holds the commands, the JSON catalog and the nested preview environment. `qml/Gallery.qml` sends argument arrays to the program, never a shell line. Zenity supplies the file and color dialogs.
+- `src/model.rs` resolves inheritance to a depth of twelve at most, checks untrusted fields against `src/schema.json` and writes the look as a fragment for Hyprland, either in the old config language or in Lua. Imported packages cannot bring QML, shell commands or raw configuration.
+- `src/color.rs` picks the automatic palette from the main hues of an image and keeps text and accents readable. `src/sketch.rs` draws the previews.
+- `src/session.rs` switches themes and talks to Hyprland through its socket. The next section describes it.
+- `src/schedule.rs` runs only when the user asked for a schedule. It waits for another workspace, or for a minute at most.
+- `src/adapters.rs` writes opt-in configs for programs started through Hyprcus. `src/sync.rs` colors the user's own programs, also only on request.
+
+## Switching a theme
+
+1. A lock lets only one change happen at a time.
+2. A new private folder, a generation, gets the QML, the wallpaper, the theme and the fragment. `Hyprland --verify-config` reads the fragment before anything changes on screen.
+3. Hyprland takes the fragment without reading its config again: `keyword source` for `hyprland.conf`, `eval` for `hyprland.lua`. Which one is needed comes from the running Hyprland, not from its version.
+4. The new shell starts. The old one stays until the windows of the new one are there and `session.json` has been replaced in one step.
+5. If anything fails, the look and the shell from before come back.
+
+The last six generations are kept for `rollback`, older ones are deleted. The user's own config is never changed. Hyprland drops the look when it reads its config again, so the shell asks for it anew. A small keeper brings back a shell that has died. A crash of the machine in the middle of a switch can still leave a mix; `hytheme resume` or `hytheme rollback` repairs it.
+
+Keep the folder in `HYTHEME_HOME` private and use one for each compositor. After an update, run `hytheme apply` to start the new QML.
+
+## The shell
+
+- `qml/Desktop.qml` is the root. It follows Hyprland, PipeWire, UPower and MPRIS through their events. The wallpaper and the dock are on every monitor, the bar or island on one. Only a theme that shows memory reads `/proc/meminfo`, every five seconds.
+- With `shell` set to `notch`, `qml/Notch.qml` owns one window for all panels, and the window of the bar is an empty strip that reserves the space. Both follow the edge of the theme. `qml/Stage.qml` draws the same outline for the preview in the gallery.
+- `qml/Look.qml` turns a palette into the colors of every surface.
+- `qml/Radios.qml` shows Wi-Fi and Bluetooth. `qml/Wifi.qml`, `qml/Blue.qml` and `qml/Meter.qml` are loaded on their own, so a Quickshell built without one of these services loses only that part.
+
+## Limits
+
+- The sandbox has its own XDG folders and D-Bus session but the same rights as the user. It is a preview, not a security boundary. Media, portals and PipeWire may be missing in it.
+- Notification daemons and other desktop services that already run are left alone.
+- Some settings of older themes, mainly the hover style and the hardware display, have little or no effect.

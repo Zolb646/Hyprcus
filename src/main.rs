@@ -100,9 +100,11 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
-    /// Toggle the active shell’s searchable application launcher.
+    /// Toggle the app launcher.
     Apps,
+    /// Search the themes by name.
     Switcher,
+    /// Let editors, Chrome and your own widgets follow the theme from now on.
     Sync,
     /// Set up the active theme in Google Chrome.
     Chrome {
@@ -110,31 +112,27 @@ enum Action {
         #[arg(long)]
         prepare: bool,
     },
+    /// Show earlier notifications.
     Notifications,
     /// Put the bar or island on this monitor. Without a name, print the choice.
-    Monitor {
-        name: Option<String>,
-    },
+    Monitor { name: Option<String> },
+    /// Choose a wallpaper for the active theme.
     Wallpapers,
+    /// Print the pictures offered as wallpapers, as JSON.
     Pictures,
     /// Print a path Qt can display for this image.
     #[command(hide = true)]
-    Picture {
-        image: PathBuf,
-    },
+    Picture { image: PathBuf },
     /// Float the window of this process on top.
     #[command(hide = true)]
-    Place {
-        pid: u32,
-    },
+    Place { pid: u32 },
     /// Give Hyprland the look of the theme again. The shell runs this after a config reload.
     #[command(hide = true)]
     Look,
     /// Bring this shell back when it dies while its theme is in use.
     #[command(hide = true)]
-    Keep {
-        dir: PathBuf,
-    },
+    Keep { dir: PathBuf },
+    /// Show every theme on the full screen.
     Overview,
     /// Follow the schedule until Hyprland ends.
     Watch,
@@ -147,12 +145,15 @@ enum Action {
         #[arg(long, value_name = "NAME=THEME")]
         workspace: Vec<String>,
     },
+    /// Start an app in the colors of the theme, for example terminal, kitty or wofi.
     Launch {
         app: String,
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Browse, edit and apply themes in a window.
     Gallery,
+    /// Make a theme and save it under this name.
     Create {
         name: String,
         /// Take the wallpaper and colors from this image.
@@ -162,57 +163,71 @@ enum Action {
         #[arg(long, value_name = "KEY=JSON")]
         set: Vec<String>,
     },
+    /// Print every theme.
     List,
+    /// Print every theme with its settings, as JSON.
     Catalog,
+    /// Print the colors taken from the wallpaper of a theme, as JSON.
     Palette(Options),
+    /// Print the active theme.
     Current,
+    /// Check what is missing on this machine.
     Doctor,
-    Validate {
-        theme: String,
-    },
+    /// Check one theme.
+    Validate { theme: String },
+    /// Switch to a theme.
     Apply(Options),
+    /// Open a theme in the gallery, or change it with --set and --save-as.
     Edit(Options),
+    /// Print a picture of a theme, or try it for some seconds with --live.
     Preview(Options),
+    /// Switch to the next theme.
     Next,
+    /// Switch to any other theme.
     Random,
+    /// Take the theme off and return to your own Hyprland look.
     Reset,
+    /// Bring the last theme back. Run this at login.
     Resume,
+    /// Undo the last switch.
     Rollback,
+    /// Try Hyprcus in a window of its own.
     Sandbox,
-    Export {
-        theme: String,
-        out: Option<PathBuf>,
-    },
-    Import {
-        path: PathBuf,
-    },
-    Discover {
-        path: PathBuf,
-    },
-    Duplicate {
-        theme: String,
-        new: String,
-    },
+    /// Write a theme to a folder you can share.
+    Export { theme: String, out: Option<PathBuf> },
+    /// Add a theme from a folder.
+    Import { path: PathBuf },
+    /// Print the themes inside a folder.
+    Discover { path: PathBuf },
+    /// Copy a theme under a new name.
+    Duplicate { theme: String, new: String },
 }
 #[derive(Args)]
 struct Options {
     theme: String,
-    #[arg(long)]
+    /// Change a field, for example edge=left.
+    #[arg(long, value_name = "KEY=JSON")]
     set: Vec<String>,
+    /// Go without blur, shadows, motion and desktop widgets.
     #[arg(long)]
     eco: bool,
+    /// Use this image as the wallpaper.
     #[arg(long)]
     wallpaper: Option<PathBuf>,
+    /// Take the colors from the wallpaper.
     #[arg(long)]
     auto: bool,
-    #[arg(long)]
+    /// Keep the result as a theme of its own.
+    #[arg(long, value_name = "NAME")]
     save_as: Option<String>,
     /// Drop your saved changes and use the theme as it was made.
     #[arg(long)]
     original: bool,
-    #[arg(long)]
+    /// Preview only: show it on the desktop for this long, then go back.
+    #[arg(long, value_name = "SECONDS")]
     live: Option<u64>,
-    #[arg(long)]
+    /// Preview only: write the picture to this file.
+    #[arg(long, value_name = "FILE")]
     out: Option<PathBuf>,
 }
 fn save_as(k: &str, mut t: V) -> Result<()> {

@@ -5,7 +5,7 @@
 ![Switching themes from the island while the desktop and Zed change color](previews/demo.gif)
 
 - **One switch changes everything.** Wallpaper, bar, borders, launcher and the colors of new terminal windows change together. Zed, VS Code, T3 Code and Chrome can [follow too](docs/USAGE.md#application-adapters).
-- **An island instead of a bar.** It sits on any edge of the screen, rests as a clock, shows what is playing and opens into controls, music with synced lyrics, a timer, tasks, apps, notifications and themes. Scroll and click to switch themes without moving the pointer.
+- **An island instead of a bar.** It sits on any edge of the screen, rests as a clock, shows what is playing and opens into controls with your Wi-Fi networks and Bluetooth devices, music with synced lyrics, a timer, tasks, apps, notifications and themes. Scroll and click to switch themes without moving the pointer.
 - **A dock that feels familiar.** Icons grow under the pointer, apps stay where you keep them, and you can drag them into the order you like.
 - **Themes from any image.** Hyprcus samples a readable palette from your wallpaper. Change the rest in a gallery that previews itself.
 
@@ -31,23 +31,29 @@ Turn it on in the gallery under All settings, on the bottom or either side. Righ
 
 ## Install
 
-You need Hyprland 0.53.x, [Quickshell](https://quickshell.org) 0.3.2 as `qs`, Qt 6 Quick Controls, Zenity and Rust 1.89+.
+You need Hyprland 0.53 or newer, [Quickshell](https://quickshell.org) as `qs`, Qt 6 Quick Controls, Zenity and Rust 1.89+. Both kinds of Hyprland config work, `hyprland.conf` and `hyprland.lua`.
 
 ```sh
 git clone https://github.com/Zolb646/Hyprcus.git
 cd Hyprcus
-./install
+./install          # on Arch: cd packaging && makepkg -si
 hytheme doctor     # checks what is missing
 hytheme sandbox    # try it in a nested window first
 ```
 
-To bring your theme back after every login, add this line to `~/.config/hypr/hyprland.conf`:
+The checkout is not needed afterwards. To bring your theme back after every login, add the line `./install` prints to your Hyprland config. It is one of these:
 
 ```ini
 exec-once = ~/.local/bin/hytheme resume
 ```
 
-Keep the checkout, the installed command runs from it. Hyprcus is experimental and tested on Ubuntu with Hyprland 0.53.3. Arch and Fedora are untested, so [reports](https://github.com/Zolb646/Hyprcus/issues) are welcome.
+```lua
+hl.on("hyprland.start", function() hl.exec_cmd("~/.local/bin/hytheme resume") end)
+```
+
+To remove Hyprcus, run `~/.local/share/hyprcus/uninstall`. Your own themes stay.
+
+It is used every day on Ubuntu with Hyprland 0.53.3 and tested on Arch with 0.57.2, there without a real screen. Please [report](https://github.com/Zolb646/Hyprcus/issues) what does not work on yours.
 
 ## Use
 
