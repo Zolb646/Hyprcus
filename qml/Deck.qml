@@ -39,9 +39,12 @@ Item {
     // Kept once opened: the application list is slow to build.
     property bool appsUsed: false
     function sync() {
-        if(!shell.panel)return
-        page=["media","today","apps","notifications","themes","walls","overview"].includes(shell.panel)?shell.panel:"controls"
-        if(page==="apps")appsUsed=true
+        if(shell.panel) {
+            page=["media","today","apps","notifications","themes","walls","overview"].includes(shell.panel)?shell.panel:"controls"
+            if(page==="apps")appsUsed=true
+        }
+        // Last, so opening builds the page that was asked for and not the one shown before.
+        live=!!shell.panel
     }
     function open() {
         sync()
@@ -76,7 +79,7 @@ Item {
         layer.enabled:opacity>0&&opacity<1
         layer.effect:MultiEffect {blurEnabled:true;blurMax:20;blur:1-sheet.opacity}
         Behavior on opacity {
-            id:fade
+            id:fade;enabled:deck.live
             SequentialAnimation {
                 PauseAnimation {duration:fade.targetValue?deck.home.pace*.12:0}
                 NumberAnimation {duration:deck.home.pace*(fade.targetValue?.5:.25);easing.type:Easing.OutCubic}

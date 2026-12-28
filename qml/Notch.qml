@@ -409,7 +409,7 @@ PanelWindow {
         Face {
             id:pages
             name:"deck"
-            Deck {id:deck;anchors.fill:parent;shell:win.shell;home:win.look;now:win.now;live:win.open}
+            Deck {id:deck;anchors.fill:parent;shell:win.shell;home:win.look;now:win.now}
         }
     }
     component Charge: Row {

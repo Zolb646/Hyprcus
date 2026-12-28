@@ -37,7 +37,7 @@ Rectangle {
     readonly property bool resting:strip.resting
     readonly property bool browsed:strip.browsed&&resting
     // Owned by the picker, so a delayed open cannot outlive it.
-    Timer {id:soon;interval:0;running:view.embedded;onTriggered:view.open()}
+    Timer {id:soon;interval:0;onTriggered:if(view.enabled)view.open()}
     function open(){
         if(request.running){pending=true;return}
         if(embedded)strip.open()
