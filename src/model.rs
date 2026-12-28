@@ -419,6 +419,17 @@ pub fn fragment(t: &V, dialect: Dialect) -> Result<String> {
     }
     let speed = t["speed"].as_f64().unwrap();
     set("animations:enabled", (speed > 0.).to_string());
+    // The shell changes the wallpaper itself. A fade by the compositor would darken it. Hyprland
+    // keeps one rule for each name, so a theme change does not add another.
+    let walls = "^hyprcus-.*-wall$";
+    out += &match dialect {
+        Conf => format!(
+            "layerrule[hyprcus-wall]:match:namespace = {walls}\nlayerrule[hyprcus-wall]:no_anim = on\n"
+        ),
+        Lua => format!(
+            "hl.layer_rule({{ name = \"hyprcus-wall\", match = {{ namespace = {walls:?} }}, no_anim = true }})\n"
+        ),
+    };
     if speed > 0. {
         let p: Vec<String> = t["curve"]
             .as_array()
@@ -462,8 +473,26 @@ mod tests {
                     fragment(&t, Dialect::Conf).unwrap(),
                     fragment(&t, Dialect::Lua).unwrap(),
                 );
-                assert_eq!(conf.lines().count(), lua.lines().count(), "{k}");
-                for (old, new) in conf.lines().zip(lua.lines()) {
+                // One rule in both, though the old format needs a line for each of its fields.
+                let (rule, look): (Vec<&str>, Vec<&str>) =
+                    conf.lines().partition(|l| l.contains("hyprcus-wall"));
+                assert_eq!(
+                    rule,
+                    [
+                        "layerrule[hyprcus-wall]:match:namespace = ^hyprcus-.*-wall$",
+                        "layerrule[hyprcus-wall]:no_anim = on"
+                    ]
+                );
+                let (rule, lua): (Vec<&str>, Vec<&str>) =
+                    lua.lines().partition(|l| l.contains("hyprcus-wall"));
+                assert_eq!(
+                    rule,
+                    [
+                        "hl.layer_rule({ name = \"hyprcus-wall\", match = { namespace = \"^hyprcus-.*-wall$\" }, no_anim = true })"
+                    ]
+                );
+                assert_eq!(look.len(), lua.len(), "{k}");
+                for (old, new) in look.into_iter().zip(lua) {
                     let (key, value) = old.split_once(" = ").unwrap();
                     match key {
                         "bezier" => assert!(new.starts_with("hl.curve(\"hytheme\""), "{new}"),

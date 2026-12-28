@@ -283,6 +283,12 @@ fn each_hyprland_gets_the_commands_it_understands() {
                 keywords[0].ends_with("hypr.conf"),
                 "{version}: {keywords:?}"
             );
+            // 0.53 only reads the rules of a sourced file again after a window rule.
+            let last = |start: &str| log.iter().rposition(|l| l.starts_with(start));
+            assert!(
+                last("/keyword windowrule[") > last("/keyword source "),
+                "{version}: {log:?}"
+            );
         }
         assert_eq!(rig.ok(&["current"]), "stillwater");
     }

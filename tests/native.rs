@@ -390,6 +390,22 @@ fn saved_changes_stay_with_the_theme() {
     assert_eq!(after["theme"]["dock"], "bottom");
     assert_eq!(after["theme"]["rounding"], 19);
     assert_eq!(after["theme"]["name"], before["theme"]["name"]);
+    // Picking another picture for a theme must not take its own one off the list.
+    let picture = p.join("mine.png");
+    image::RgbImage::new(16, 16).save(&picture).unwrap();
+    let own = serde_json::json!({"wallpaper": picture});
+    fs::write(&file, own.to_string()).unwrap();
+    // Pictures in a folder are offered only when they can fill a screen.
+    let folder = p.join("data/wallpapers");
+    fs::create_dir_all(&folder).unwrap();
+    for (name, w, h) in [("wide.png", 1280, 720), ("strip.png", 1920, 44)] {
+        image::RgbImage::new(w, h).save(folder.join(name)).unwrap();
+    }
+    let pictures: Vec<String> = serde_json::from_str(&cli(p, &["pictures"], true)).unwrap();
+    assert!(pictures.iter().any(|x| x.ends_with("/wallpapers/wide.png")));
+    assert!(!pictures.iter().any(|x| x.ends_with("/strip.png")));
+    assert!(pictures.iter().any(|x| x.ends_with("/mine.png")));
+    assert!(pictures.iter().any(|x| x.ends_with("/stillwater/lake.png")));
     // Changes that no longer fit must not make the theme unusable.
     fs::write(&file, r#"{"dock":"ceiling"}"#).unwrap();
     assert_eq!(row("stillwater")["theme"], before["theme"]);

@@ -188,6 +188,11 @@ fn dress(dir: &Path) -> Result<()> {
     ensure!(answer == "ok", "{answer}");
     let errors = ipc("/configerrors")?;
     ensure!(errors.is_empty() || errors == before, "{errors}");
+    if dialect == Dialect::Conf {
+        // 0.53 keeps the rules of a sourced file unused until a window rule is set. This one
+        // matches nothing. Later versions use them at once, so its answer does not matter.
+        let _ = ipc("/keyword windowrule[hyprcus]:enable 1");
+    }
     Ok(())
 }
 /// Float the window of `pid` on top once it is open. Hyprland would tile a file dialog behind the
@@ -353,6 +358,19 @@ fn picture(dir: &Path) -> PathBuf {
         dir.join("wall.png")
     }
 }
+// Hyprland lists a layer before anything is drawn on it. The old shell has to stay until the
+// new wallpaper is there, or the screen goes black in between. A screen that is off draws
+// nothing, so this gives up after a second.
+fn painted(dir: &Path, screens: usize) {
+    for _ in 0..50 {
+        let log = fs::read_to_string(dir.join("shell.log")).unwrap_or_default();
+        if log.matches("wallpaper drawn").count() >= screens {
+            break;
+        }
+        sleep(Duration::from_millis(20));
+    }
+    sleep(Duration::from_millis(40));
+}
 fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
     let tag = namespace(dir);
     // After a quick undo the last shell of this folder may still be quitting. Its layers carry
@@ -373,13 +391,24 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
         });
     }
     // A shell that is brought back would inherit these from the one that died.
-    launch.env_remove("HC_PREVIOUS").env_remove("HC_SAME");
+    launch
+        .env_remove("HC_PREVIOUS")
+        .env_remove("HC_SAME")
+        .env_remove("HC_INK");
     let wall = picture(dir);
     // Between two equal pictures there is no change to play.
     if let Some(old) = previous
         && fs::read(picture(old)).ok() != fs::read(&wall).ok()
     {
         launch.env("HC_PREVIOUS", picture(old));
+        // The new picture is drawn over the old one, in ink that shows on it.
+        if dir.join("lines.png").is_file() {
+            let bright = fs::read_to_string(old.join("tone"))
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .is_some_and(|v| v > 0.6);
+            launch.env("HC_INK", if bright { "#17171b" } else { "#f4f1ea" });
+        }
         launch.env(
             "HC_SAME",
             if fs::read(old.join("id"))? == fs::read(dir.join("id"))? {
@@ -410,6 +439,7 @@ fn start(dir: &Path, previous: Option<&PathBuf>) -> Result<()> {
             }
             let layers = ipc("/layers")?;
             if shown(&layers, &format!("{tag}-bar")) && shown(&layers, &format!("{tag}-wall")) {
+                painted(dir, layers.matches(&format!("{tag}-wall")).count());
                 return Ok(());
             }
         }
@@ -536,17 +566,20 @@ pub fn switch(
         fs::write(p.join("theme.json"), t.to_string())?;
         fs::write(p.join("id"), k)?;
         let img = model::wall(&t)?;
-        let (w, h) = image::image_dimensions(&img)?;
-        if w > 3840 || h > 2160 {
-            image::open(img)?
-                .thumbnail(3840, 2160)
-                .save(p.join("wall.png"))?
+        let mut picture = image::open(&img)?;
+        if picture.width() > 3840 || picture.height() > 2160 {
+            picture = picture.thumbnail(3840, 2160);
+            picture.save(p.join("wall.png"))?
         } else {
             let png = img
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("png"));
             fs::copy(img, p.join(if png { "wall.png" } else { "wall.jpg" }))?;
         }
+        if t["wallpaper"] != "" && t["reveal"] == "sketch" {
+            sketch::maps(&picture, p)?;
+        }
+        fs::write(p.join("tone"), sketch::tone(&picture).to_string())?;
         s.stack.push(p.into());
         s.stack.drain(..s.stack.len().saturating_sub(KEEP));
         made = Some(temp)
