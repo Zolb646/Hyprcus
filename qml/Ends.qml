@@ -203,15 +203,11 @@ Item {
             readonly property bool plugged:[UPowerDeviceState.Charging,UPowerDeviceState.FullyCharged,UPowerDeviceState.PendingCharge].includes(battery?.state)
             readonly property bool low:!plugged&&charge<.16
             spacing:ends.vertical?6:10
-            // Only read for its wifi device. A build without these modules just has no wifi item.
-            Loader {
-                id:radios
-                visible:false
-                Component.onCompleted:setSource("Radios.qml",{look:Qt.binding(()=>ends.look)})
-            }
+            // A build without this module just has no wifi item.
+            Loader {id:radio;visible:false;source:"Wifi.qml"}
             Cell {
-                readonly property var wifi:radios.item?.wifi??null
-                readonly property var network:wifi?.networks.values.find(n=>n.connected)??null
+                readonly property var wifi:radio.item?.wifi??null
+                readonly property var network:radio.item?.current??null
                 readonly property real strength:network?.signalStrength??0
                 visible:!!wifi;along:ends.vertical?26:20
                 name:network?"Wi-Fi, "+network.name:"Wi-Fi, not connected"

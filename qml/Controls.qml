@@ -44,13 +44,16 @@ ColumnLayout {
         handle:Item {}
         HoverHandler {cursorShape:Qt.PointingHandCursor}
     }
+    // An open list of networks or devices takes the place of the rest.
+    readonly property bool listing: !!radios.item?.listing
     Loader {
+        id:radios
         Layout.fillWidth:true
         visible:status===Loader.Ready&&item.present
-        Component.onCompleted:setSource("Radios.qml",{look:Qt.binding(()=>view.roomy?view.calm:view.look)})
+        Component.onCompleted:setSource("Radios.qml",{shell:view.shell,base:Qt.binding(()=>view.look),look:Qt.binding(()=>view.roomy?view.calm:view.look)})
     }
     GridLayout {
-        visible:view.sound||view.screen
+        visible:!view.listing&&(view.sound||view.screen)
         Layout.fillWidth:true;columns:view.wide?2:1;columnSpacing:10;rowSpacing:10
         Level {
             Accessible.name:"Volume"
@@ -69,9 +72,9 @@ ColumnLayout {
             onPressedChanged:if(!pressed)view.shell.setLight(Math.round(value))
         }
     }
-    Rectangle {visible:view.wide&&!!view.shell.player;Layout.fillWidth:true;implicitHeight:1;color:view.look.line}
+    Rectangle {visible:!view.listing&&view.wide&&!!view.shell.player;Layout.fillWidth:true;implicitHeight:1;color:view.look.line}
     Rectangle {
-        visible:!view.upright&&!!view.shell.player
+        visible:!view.listing&&!view.upright&&!!view.shell.player
         Layout.fillWidth:true;implicitHeight:player.implicitHeight+(view.roomy?0:24)
         radius:Math.min(18,view.look.round);color:view.roomy?"transparent":view.look.raised
         Player {id:player;anchors.fill:parent;anchors.margins:view.roomy?0:12;shell:view.shell;look:view.look}

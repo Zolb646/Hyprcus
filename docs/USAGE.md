@@ -28,6 +28,12 @@ Themes made with `hytheme create` or **New from wallpaper** use one notch in the
 
 With two or more monitors every one gets the wallpaper and the dock. The bar or island, its panels and the desktop widget stay on one monitor: the first, or the one you name with `hytheme monitor NAME` (names as in `hyprctl monitors`; without a name the command prints the choice). The choice is kept across themes and restarts, the bar moves at once, and it waits on the first monitor while the chosen one is unplugged. Its workspace marks show that monitor's workspace. Monitors plugged in later are picked up without a restart.
 
+### Wi-Fi and Bluetooth
+
+On the controls page, click the symbol of Wi-Fi or Bluetooth to turn it on or off, and the rest of the tile to see what is in reach. Click a network to join it; one with a password asks for it first, and asks again if it was wrong. Click a device to connect it, or to pair it if it is new. Click a connected network or device, or the dots that appear on the row, for Disconnect and Forget.
+
+Two things have to be done elsewhere: networks with a company or school login (add them once with `nmtui`, then choose them here) and Bluetooth devices that ask for a code (pair them once with `bluetoothctl`). Wi-Fi needs NetworkManager and Bluetooth needs BlueZ.
+
 ### Today, timer and lyrics
 
 The Today page holds a month calendar, a countdown timer and a task list. While the timer runs, the island counts down, and a notification tells you when it ends. Tasks and the timer are kept in `day.json` in the Hyprcus data folder, so they survive theme switches. The calendar shows dates only, not events.
