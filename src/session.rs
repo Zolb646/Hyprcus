@@ -154,7 +154,8 @@ pub fn verify(file: &Path) -> Result<()> {
         .arg("--verify-config")
         .arg("-c")
         .arg(file)
-        .output()?;
+        .output()
+        .context("Could not run Hyprland to check the look")?;
     let log = String::from_utf8_lossy(&out.stdout);
     if out.status.success() && log.contains("config ok") {
         return Ok(());
