@@ -59,10 +59,11 @@ ShellRoot {
     // The same speaker everywhere on the island; muted counts as 0.
     function speaker(amount) {return !amount?"\ue04f":amount<50?"\ue04d":"\ue050"}
     property string panel: ""
-    // The bar or island lives on one monitor: the one chosen with `hytheme monitor`, or the first
+    // The bar or island lives on one monitor: the one chosen with `hytheme monitor`, or a remaining output
     // while that one is unplugged. The wallpaper and the dock are on all of them.
     property string wanted: ""
-    readonly property var main: Quickshell.screens.find(s=>s.name===wanted)??Quickshell.screens[0]??null
+    Outputs {id:outputs;screens:Quickshell.screens;preferred:root.wanted}
+    readonly property var main: outputs.primary
     // The window is built anew on the other monitor, so an open page needs the keyboard again.
     onMainChanged:if(panel)focusPanel()
     FileView {
@@ -256,7 +257,7 @@ ShellRoot {
         }
     }
     Variants {
-        model:Quickshell.screens
+        model:outputs.ready
         PanelWindow {
             required property var modelData
             screen:modelData
@@ -267,7 +268,7 @@ ShellRoot {
             anchors {left:true;right:true;top:true;bottom:true}
             Backdrop {anchors.fill:parent;animate:root.t.speed>0}
             // Placed by the widget itself, so nothing may size it: a Loader would stretch it over the screen.
-            Widget {shell:root;now:clock.date;output:wallpaper.modelData.name;here:wallpaper.modelData.name===root.main?.name}
+            Widget {shell:root;now:clock.date;output:wallpaper.modelData?.name??"";here:!!root.main&&wallpaper.modelData===root.main}
         }
     }
     Variants {
@@ -352,8 +353,8 @@ ShellRoot {
 
                         return keys
                     }
-                    scale:!root.vertical&&width>parent.width*.295?parent.width*.295/width:1
-                    transformOrigin:index===0?Item.Left:Item.Right
+                    scale:root.vertical?Math.min(1,parent.height*.32/height,parent.width/width):Math.min(1,parent.width*.32/width)
+                    transformOrigin:index===1?Item.Center:root.vertical?(index===0?Item.Top:Item.Bottom):(index===0?Item.Left:Item.Right)
                     x:(parent.width-width)*(root.vertical?.5:index/2)
                     y:(parent.height-height)*(root.vertical?index/2:.5)
                 }
@@ -361,7 +362,7 @@ ShellRoot {
         }
     }
     Variants {
-        model:root.t.dock!=="off"&&root.modules(root.t.pins).length>0?Quickshell.screens:[]
+        model:root.t.dock!=="off"&&root.modules(root.t.pins).length>0?outputs.ready:[]
         PanelWindow {
             required property var modelData
             screen:modelData
@@ -479,7 +480,7 @@ ShellRoot {
                 visible:!root.picking&&root.panel!=="apps"&&root.panel!=="notifications"
                 width:Math.min(494,parent.width-32)
                 height:Math.min(parent.height-40,root.panel==="themes"?352:root.panel==="calendar"?384:root.panel==="media"?root.canScrub?174:134:root.panel===root.page?330:controls.implicitHeight+92)
-                x:root.vertical?(root.edge==="left"?88:parent.width-width-88):root.style==="retro"?12:(parent.width-width)/2
+                x:root.vertical?(root.edge==="left"?Math.min(88,parent.width-width-12):Math.max(12,parent.width-width-88)):root.style==="retro"?12:(parent.width-width)/2
                 y:root.vertical?(parent.height-height)/2:root.bottom?parent.height-height-7:7
                 radius:root.square?6:root.look.round;color:root.look.bg;border.color:root.style==="cyberpunk"?root.accent:root.look.line
                 transformOrigin:root.bottom?Item.Bottom:Item.Top

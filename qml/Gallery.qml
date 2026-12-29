@@ -26,6 +26,12 @@ FloatingWindow {
     property string current: Quickshell.env("HC_KEY")
     property string wanted: ""
     property bool switched: false
+    property string monitor: "auto"
+    Process {
+        command:[win.bin,"monitor"];running:true
+        stdout:StdioCollector {onStreamFinished:win.monitor=text.trim()||"auto"}
+    }
+    Timer {id:confirmDisable;interval:5000}
     property bool more: false
     property int slot: -1
     readonly property var shown: theme??schema.default
@@ -44,7 +50,7 @@ FloatingWindow {
         edits[k]=v
     }
     function run(args) {
-        if(job.running||(!theme&&!["create","import","reset"].includes(args[0])))return
+        if(job.running||(!theme&&!["create","import","reset","disable"].includes(args[0])))return
         if(["apply","preview","edit"].includes(args[0]))
             for(const k in edits)args.push("--set",k+"="+JSON.stringify(edits[k]))
         status="";sent=Object.assign({},edits)
@@ -115,7 +121,11 @@ FloatingWindow {
                 win.edits=left
             }
             if(["apply","rollback"].includes(op)){win.wanted=win.key;catalog.running=true}
-            if(op==="reset"){win.current="default";win.switched=true}
+            if(op==="monitor")win.monitor=command[2]
+            if(op==="reset"||op==="disable"){
+                win.current="default";win.switched=false
+                win.status=op==="disable"?"Desktop restored. Schedules paused until you apply a theme.":"Desktop restored."
+            }
             if(op==="rollback"){win.switched=false;readCurrent.running=true}
             if(["create","edit","import"].includes(op)){naming.close();catalog.running=true}
             if(op==="export")win.status="Exported."
@@ -574,6 +584,17 @@ FloatingWindow {
                                 else Quickshell.execDetached([win.bin,"chrome"])
                             }}
                             Line {visible:!!win.rows[win.index]?.changed;name:"Remove my changes to this theme";onFired:{win.edits={};win.run(["apply",win.key,"--original"])}}
+                            Copy {
+                                Layout.fillWidth:true
+                                text:win.monitor==="auto"||Quickshell.screens.some(s=>s.name===win.monitor)
+                                    ?"Bar and island display":win.monitor+" disconnected · using a fallback"
+                            }
+                            Choice {
+                                Layout.fillWidth:true
+                                options:[["auto","Automatic"],...Quickshell.screens.filter(s=>s?.name).map(s=>[s.name,s.name])]
+                                value:win.monitor
+                                onPicked:option=>win.run(["monitor",option])
+                            }
                             Line {name:"Restore my own desktop";onFired:win.run(["reset"])}
                         }
                     }
@@ -585,6 +606,14 @@ FloatingWindow {
                 Copy {
                     visible:!!win.status;x:20;width:parent.width-40;bottomPadding:8
                     text:win.status;wrapMode:Text.Wrap;maximumLineCount:4;font.pixelSize:13
+                }
+                Line {
+                    x:20;width:parent.width-40;enabled:!win.busy
+                    name:confirmDisable.running?"Confirm restore and pause schedules":"Disable Hyprcus"
+                    onFired:{
+                        if(!confirmDisable.running){confirmDisable.start();return}
+                        confirmDisable.stop();win.run(["disable"])
+                    }
                 }
                 Line {visible:win.switched;x:20;width:parent.width-40;name:"Undo";hint:"Ctrl Z";enabled:!win.busy;onFired:win.run(["rollback"])}
                 Line {

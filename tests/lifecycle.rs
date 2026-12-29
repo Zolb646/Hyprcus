@@ -86,6 +86,7 @@ impl Rig {
                 let ask = String::from_utf8_lossy(&buf[..n]).into_owned();
                 let mut desk = state.lock().unwrap();
                 let answer = match ask.as_str() {
+                    "j/monitors" => r#"[{"name":"eDP-1"},{"name":"DP-2"}]"#.into(),
                     "/version" => format!("Hyprland {version} built from branch v{version}\n"),
                     "j/status" if provider.is_empty() => "unknown request".into(),
                     "j/status" => format!("{{\"configProvider\": \"{provider}\"}}"),
@@ -829,4 +830,56 @@ fn doctor_names_what_is_missing() {
     assert!(!said.contains("Missing"), "{said}");
     let line = "exec-once = ~/.local/bin/hytheme resume";
     assert!(said.contains(line), "{said}");
+}
+
+#[test]
+fn monitor_preference_can_be_cleared_without_a_display() {
+    let rig = Rig::new("0.57.2", "lua");
+    rig.ok(&["monitor", "DP-2"]);
+    assert!(rig.fails(&["monitor", "missing"]).contains("eDP-1, DP-2"));
+    assert_eq!(rig.ok(&["monitor"]), "DP-2");
+    rig.take_log();
+    rig.ok(&["monitor", "auto"]);
+    assert_eq!(rig.ok(&["monitor"]), "");
+    assert!(rig.take_log().is_empty());
+}
+#[test]
+fn disable_blocks_scheduled_switches_until_manual_apply() {
+    let rig = Rig::new("0.57.2", "lua");
+    rig.ok(&["apply", "stillwater"]);
+    rig.ok(&["disable"]);
+    rig.ok(&["disable"]);
+    rig.ok(&["resume"]);
+    let scheduled = || rig.ok(&["apply", "almond-blossom", "--scheduled"]);
+    scheduled();
+    assert_eq!(rig.ok(&["current"]), "default");
+    assert_eq!(sent(&rig.take_log(), "/reload").len(), 1);
+    rig.ok(&["apply", "stillwater"]);
+    scheduled();
+    assert_eq!(rig.ok(&["current"]), "almond-blossom");
+    rig.ok(&["reset"]);
+}
+
+#[test]
+fn noctalia_bars_follow_the_desktop_session() {
+    let rig = Rig::new("0.57.2", "lua");
+    script(
+        &rig.path("bin/noctalia"),
+        "echo \"$@\" >> \"$HOME/panels\"\n",
+    );
+    let run = |args: &[&str]| {
+        let output = rig
+            .command(args)
+            .env_remove("HYTHEME_HOME")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output);
+    };
+    run(&["apply", "stillwater"]);
+    run(&["disable"]);
+    run(&["reset"]);
+    assert_eq!(
+        fs::read_to_string(rig.path("home/panels")).unwrap(),
+        "msg bar-hide\nmsg bar-show\n"
+    );
 }

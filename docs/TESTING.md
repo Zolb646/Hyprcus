@@ -8,7 +8,13 @@ cargo clippy --release --all-targets -- -D warnings
 cargo test --release
 ```
 
-They cover theme packages, malformed documents, the installer, schedules, both config languages and the switch itself, including the failures: a refused fragment, a shell that does not start, an upgrade of Hyprland with a saved theme. A small stand-in answers for Hyprland. No test runs the QML, so look at a change there yourself: `./hytheme sandbox` opens the gallery in a window of its own.
+They cover theme packages, malformed documents, the installer, schedules, both config languages and the switch itself, including the failures: a refused fragment, a shell that does not start, an upgrade of Hyprland with a saved theme. A small stand-in answers for Hyprland. On CachyOS, test monitor selection with simulated displays and no compositor using
+
+```sh
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_outputs.qml
+```
+
+This covers unplugging, invalid geometry, output reordering, losing all screens, reconnection and clearing the preference. To check the rendered shell separately, `./hytheme sandbox` opens the gallery in a window of its own.
 
 ## A live test
 

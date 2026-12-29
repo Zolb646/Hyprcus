@@ -114,7 +114,7 @@ enum Action {
     },
     /// Show earlier notifications.
     Notifications,
-    /// Put the bar or island on this monitor. Without a name, print the choice.
+    /// Put the bar or island on this monitor. Use auto to clear the preference. Omit NAME to print it.
     Monitor { name: Option<String> },
     /// Choose a wallpaper for the active theme.
     Wallpapers,
@@ -187,6 +187,8 @@ enum Action {
     Random,
     /// Take the theme off and return to your own Hyprland look.
     Reset,
+    /// Restore your desktop and pause scheduled themes until the next manual apply.
+    Disable,
     /// Bring the last theme back. Run this at login.
     Resume,
     /// Undo the last switch.
@@ -204,6 +206,8 @@ enum Action {
 }
 #[derive(Args)]
 struct Options {
+    #[arg(long, hide = true)]
+    scheduled: bool,
     theme: String,
     /// Change a field, for example edge=left.
     #[arg(long, value_name = "KEY=JSON")]
@@ -402,18 +406,23 @@ fn main() -> Result<()> {
                 .trim()
         ),
         Monitor { name: Some(name) } => {
-            let found: V = serde_json::from_str(&session::ipc("j/monitors")?)?;
-            let names: Vec<&str> = found
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|m| m["name"].as_str())
-                .collect();
-            ensure!(
-                names.contains(&name.as_str()),
-                "No monitor named {name}. Connected: {}",
-                names.join(", ")
-            );
+            let name = if name == "auto" {
+                ""
+            } else {
+                let found: V = serde_json::from_str(&session::ipc("j/monitors")?)?;
+                let names: Vec<&str> = found
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|m| m["name"].as_str())
+                    .collect();
+                ensure!(
+                    names.contains(&name.as_str()),
+                    "No monitor named {name}. Connected: {}",
+                    names.join(", ")
+                );
+                name.as_str()
+            };
             fs::create_dir_all(data())?;
             // Replaced in one step: the running shell watches this file.
             let file = tempfile::NamedTempFile::new_in(data())?;
@@ -566,10 +575,11 @@ fn main() -> Result<()> {
                 }
             }
         }
-        Reset | Rollback | Resume => {
+        Reset | Disable | Rollback | Resume => {
             session::switch(
                 match cmd {
                     Reset => "reset",
+                    Disable => "disable",
                     Rollback => "rollback",
                     _ => "resume",
                 },
@@ -672,7 +682,14 @@ fn main() -> Result<()> {
                     "Use preview --live 1..300"
                 )
             }
-            let path = session::switch("", Some((k, t.clone())), None)?;
+            let action = if o.live.is_some() {
+                "preview"
+            } else if o.scheduled {
+                "scheduled"
+            } else {
+                "apply"
+            };
+            let path = session::switch(action, Some((k, t.clone())), None)?;
             let changed = o.original || o.auto || o.wallpaper.is_some() || !o.set.is_empty();
             if matches!(cmd, Apply(_)) && changed && !o.eco && o.save_as.is_none() {
                 model::remember(k, &t)?

@@ -16,6 +16,14 @@ const KEEP: usize = 6;
 #[derive(Serialize, Deserialize, Default)]
 struct State {
     stack: Vec<PathBuf>,
+    #[serde(default)]
+    disabled: bool,
+}
+fn save_state(s: &State) -> Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(data())?;
+    serde_json::to_writer(&mut file, s)?;
+    file.persist(data().join("session.json"))?;
+    Ok(())
 }
 fn state() -> Result<State> {
     let file = data().join("session.json");
@@ -522,12 +530,38 @@ pub fn keep(dir: &Path) -> Result<()> {
     }
 }
 // Optional user-managed integration. Never run it in a preview session.
-fn sync_panels() {
-    if data() != home().join(".local/share/hytheme")
-        || !home()
-            .join(".config/systemd/user/hyprcus-panels.service")
-            .is_file()
+fn sync_panels(active: bool) {
+    if data() != home().join(".local/share/hytheme") {
+        return;
+    }
+    if !home()
+        .join(".config/systemd/user/hyprcus-panels.service")
+        .is_file()
     {
+        // Leave a custom panel manager in charge when one is configured.
+        let marker = data().join("noctalia-hidden");
+        if !active && !marker.exists() {
+            return;
+        }
+        let action = if active { "bar-hide" } else { "bar-show" };
+        if Command::new("noctalia")
+            .args(["msg", action])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            let result = if active {
+                fs::write(marker, b"")
+            } else {
+                fs::remove_file(marker)
+            };
+            if let Err(e) = result {
+                eprintln!("Could not record Noctalia bar state: {e}");
+            }
+        } else if !active {
+            eprintln!("Could not restore the bar. Run noctalia msg bar-show.");
+        }
         return;
     }
     if !Command::new("systemctl")
@@ -588,6 +622,20 @@ pub fn switch(
     if expected.is_some() && expected != old.as_ref() {
         return Ok(old);
     }
+    // Serialize the schedule check with disable, including a switch already queued by watch.
+    if s.disabled && matches!(action, "scheduled" | "resume") {
+        return Ok(old);
+    }
+    if old.is_none() && matches!(action, "reset" | "disable") && !data().join("active").exists() {
+        if action == "disable" && !s.disabled {
+            s.disabled = true;
+            save_state(&s)?;
+        }
+        if data().join("noctalia-hidden").exists() {
+            sync_panels(false);
+        }
+        return Ok(None);
+    }
     check()?;
     if data().join("active").exists() {
         bail!("Run ./hytheme-gtk reset from the v0.1.1 checkout before switching")
@@ -608,11 +656,18 @@ pub fn switch(
         })?;
         fs::write(p.join("theme.json"), t.to_string())?;
         fs::write(p.join("id"), k)?;
+        if action != "preview" {
+            s.disabled = false;
+        }
         s.stack.push(p.into());
         s.stack.drain(..s.stack.len().saturating_sub(KEEP));
         made = Some(temp)
     } else {
         match action {
+            "disable" => {
+                s.disabled = true;
+                s.stack.clear();
+            }
             "reset" => s.stack.clear(),
             "rollback" => {
                 s.stack.pop().context("No earlier generation")?;
@@ -626,7 +681,7 @@ pub fn switch(
                     undress()?;
                     return Err(e);
                 }
-                sync_panels();
+                sync_panels(true);
                 return Ok(old);
             }
             _ => bail!("Unknown action"),
@@ -644,9 +699,7 @@ pub fn switch(
             }
             None => undress()?,
         }
-        let mut file = tempfile::NamedTempFile::new_in(data())?;
-        serde_json::to_writer(&mut file, &s)?;
-        file.persist(data().join("session.json"))?;
+        save_state(&s)?;
         Ok(())
     })();
     if let Err(err) = result {
@@ -671,7 +724,7 @@ pub fn switch(
     if let Err(err) = sync::chrome_color(target.map(|p| p.as_path())) {
         eprintln!("Chrome color skipped: {err}")
     }
-    sync_panels();
+    sync_panels(target.is_some());
     Ok(target.cloned())
 }
 #[cfg(test)]

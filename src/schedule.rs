@@ -70,7 +70,7 @@ fn follow(theme: &mut String, tries: &mut u8) -> Result<()> {
     }
     // The program on disk may be newer than this process, so it does the work.
     if Command::new(program())
-        .args(["apply", theme])
+        .args(["apply", theme, "--scheduled"])
         .stdout(Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
